@@ -74,6 +74,66 @@ export type Plan = {
   averagesYears: string;
   noDebt: boolean;
 };
+// The deck's target card: what the strategy invests in. Companies, in some sectors (Yahoo
+// Finance's, as the Search page's badges mark them: lib/kinds.ts) and some NAICS groups
+// (lib/naics.ts), none chosen of either meaning all of it; or ETFs, of one kind by what they hold
+// (mixed: any).
+// A deck has one at most (none at first); a new one starts as mixed ETFs (DEFAULT_TARGET).
+export const ETF_HOLDINGS = {
+  mixed: "Mixed",
+  funds: "Other ETFs",
+  credit: "Credit (bonds)",
+  companies: "Companies",
+} as const;
+export type EtfHolding = keyof typeof ETF_HOLDINGS;
+export type Target = { kind: "companies" | "etfs"; kinds: string[]; sectors: string[]; holding: EtfHolding };
+export const DEFAULT_TARGET: Target = { kind: "etfs", kinds: [], sectors: [], holding: "mixed" };
+// A kept target in this form (one kept before it had one ETF kind, or NAICS sectors, made so).
+export function normalTarget(
+  t: Partial<Target> & { holdings?: string[] },
+  naics: readonly string[],
+  kinds: readonly string[],
+): Target {
+  const holding = (t.holding ?? t.holdings?.[0]) as EtfHolding | undefined;
+  return {
+    kind: t.kind === "companies" ? "companies" : "etfs",
+    kinds: (t.kinds ?? []).filter((k) => kinds.includes(k)),
+    sectors: (t.sectors ?? []).filter((c) => naics.includes(c)),
+    holding: holding && holding in ETF_HOLDINGS ? holding : "mixed",
+  };
+}
+
+// A deck's other cards (besides its one target card): at most one starting card, and as many buy,
+// sell and monthly cards as it needs. Each is its kind and, for the kinds a deck can have several
+// of, its name (no two cards in a deck share one); what it does is to come.
+export type CardKind = "starting" | "buy" | "sell" | "monthly";
+export type DeckCard = { id: number; kind: CardKind; name?: string };
+// The kinds a deck can have several of: these cards are named.
+export const named = (kind: CardKind) => kind !== "starting";
+// A card's name: its own, or its kind's (the starting card's, which has none of its own).
+export const cardName = (c: DeckCard) => c.name?.trim() || (c.kind === "starting" ? "Starting" : `New ${c.kind} card`);
+// A name for a new card of a kind, not yet used in the deck: "New buy card", then "New buy card 2"...
+export function freshName(cards: DeckCard[], kind: CardKind) {
+  const taken = new Set(cards.map((c) => cardName(c).toLowerCase()));
+  const base = `New ${kind} card`;
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? base : `${base} ${n}`;
+    if (!taken.has(name.toLowerCase())) return name;
+  }
+}
+// What is wrong with a name for a card (none: it can be used), against the deck's other cards.
+export function nameProblem(name: string, cards: DeckCard[], self?: number) {
+  const trimmed = name.trim();
+  if (!trimmed) return "Give it a name.";
+  if (cards.some((c) => c.id !== self && cardName(c).toLowerCase() === trimmed.toLowerCase()))
+    return "Another card in this deck has that name.";
+  return null;
+}
+// Whether a card of this kind can be added: a deck has one starting card at most.
+export const canAdd = (cards: DeckCard[], kind: CardKind) => kind !== "starting" || !cards.some((c) => c.kind === kind);
+// How many cards a deck holds: its cards and its target card, if it has one.
+export const cardCount = (s: Strategy) => (s.cards?.length ?? 0) + (s.target ? 1 : 0);
+
 export type Strategy = {
   id: number;
   name: string;
@@ -85,6 +145,8 @@ export type Strategy = {
   sample?: boolean; // the ETF sample (etfSample): always kept, and can't be deleted
   back?: DeckBackName; // its cards' design (lib/deckBack.ts); kept from before decks had one, the account's old choice
   plan?: Plan;
+  target?: Target; // its target card (none, until one is made)
+  cards?: DeckCard[]; // its other cards (none, if none kept)
 };
 // What is kept: the decks, the one open, and the card being edited in each.
 
@@ -366,13 +428,12 @@ export type Saved = { decks: Strategy[]; open: number; editing: Record<number, n
 // every deck (read from this browser, so only once the page is up).
 export const withBack = (d: Strategy): Strategy => (isDeckBack(d.back) ? d : { ...d, back: oldDeckBack() });
 
-// The ETF sample: the deck every shelf starts with, kept first and never deleted. It applies to
-// every ETF; 20% of the money goes to the pot; and, for now, one card: once, at the start, the
-// rest is spread evenly across the top 4 ETFs by the dividend score (lib/strategyRun.ts). Its ids
-// are its own (below zero, where the decks made on the page never go). A shelf with an older one
-// (SAMPLE_VERSION) has it replaced as it is read.
+// The ETF sample: the deck every shelf starts with, kept first and never deleted. For now it is
+// empty: no cards (not even a target) and no plan. Its id is its own (below zero, where
+// the decks made on the page never go). A shelf with an older one (SAMPLE_VERSION) has it replaced
+// as it is read.
 export const SAMPLE_ID = -1;
-const SAMPLE_VERSION = "1";
+const SAMPLE_VERSION = "4";
 const SAMPLE_KEY = "canetf-strategy-sample";
 const OLD_EXAMPLES = ["Tech dip buyer", "New grad dividends"];
 export const etfSample = (): Strategy => ({
@@ -384,30 +445,24 @@ export const etfSample = (): Strategy => ({
   symbol: "",
   palette: "green",
   back: "classic",
-  plan: { ...EMPTY_PLAN, pot: "20" },
-  rules: [
-    {
-      id: -2,
-      name: "Invest the start",
-      conditions: [],
-      side: "buy",
-      shares: "",
-      action: "spread",
-      amount: "4",
-      check: "once",
-    },
-  ],
+  plan: { ...EMPTY_PLAN },
+  rules: [],
 });
 // The decks with the ETF sample first (its kept form, unless older than this one's), the old
 // examples taken off.
-export function withSample(decks: Strategy[]) {
-  let current = true;
-  try {
-    current = localStorage.getItem(SAMPLE_KEY) === SAMPLE_VERSION;
-  } catch {}
+export function withSample(decks: Strategy[], current = sampleCurrent()) {
   const kept = decks.find((d) => d.sample);
   const rest = decks.filter((d) => !d.sample && !OLD_EXAMPLES.includes(d.name));
   return [kept && current ? kept : etfSample(), ...rest];
+}
+// Whether the shelf kept in this browser has this version of the sample. (Read before the shelf
+// is marked with it, markSample.)
+export function sampleCurrent() {
+  try {
+    return localStorage.getItem(SAMPLE_KEY) === SAMPLE_VERSION;
+  } catch {
+    return true;
+  }
 }
 // (Once the shelf is kept with this version of it.)
 export function markSample() {

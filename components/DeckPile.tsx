@@ -5,7 +5,7 @@ import { isPaletteName, paletteColor, type PaletteName } from "@/components/EtfB
 import DeckBack from "@/components/DeckBack";
 import { DEFAULT_BACK, isDeckBack } from "@/lib/deckBack";
 import { TAG } from "@/lib/ui";
-import type { Strategy } from "@/lib/strategy";
+import { cardCount, type Strategy } from "@/lib/strategy";
 
 // A deck's size: a little bigger than a card (the Sandbox's, 116 by 150).
 export const DECK_W = Math.round(116 * 1.1);
@@ -46,8 +46,9 @@ export default function DeckPile({
   disabled?: boolean;
 }) {
   const color = deckColor(deck);
-  const layers = Math.min(Math.max(deck.rules.length, 1), 3);
-  const cards = `${deck.rules.length} ${deck.rules.length === 1 ? "card" : "cards"}`;
+  const count = cardCount(deck);
+  const layers = Math.min(Math.max(count, 1), 3);
+  const cards = `${count} ${count === 1 ? "card" : "cards"}`;
   // Clicked, the cat on its cards is happy until the pointer leaves it.
   const [happy, setHappy] = useState(false);
   return (

@@ -90,14 +90,29 @@ export default function LeaveGuard() {
   return going ? <LeaveCard leaving={leaving} onDone={answer} /> : null;
 }
 
-// The card, in the look of the test's own "Leave the test?": its warning, that the test won't
-// be kept, and Stay (the keyboard's, and Escape's, or a click beside it) or Leave.
-function LeaveCard({ leaving, onDone }: { leaving: boolean; onDone: (leave: boolean) => void }) {
+// The card, in the look of the test's own "Leave the test?": its warning, that what was being
+// done won't be kept, and Stay (the keyboard's, and Escape's, or a click beside it) or Leave.
+// (Also the Strategies page's, before a card being made is left: its own words.)
+export function LeaveCard({
+  leaving,
+  onDone,
+  message = "Your progress won't be saved",
+  title = "Leave?",
+  stayLabel = "Stay",
+  leaveLabel = "Leave",
+}: {
+  leaving: boolean;
+  onDone: (leave: boolean) => void;
+  message?: React.ReactNode;
+  title?: string;
+  stayLabel?: string;
+  leaveLabel?: string;
+}) {
   const stay = useRef<HTMLButtonElement>(null);
 
   return (
     <Popup
-      label="Leave?"
+      label={title}
       leaving={leaving}
       onClose={() => onDone(false)}
       initialFocus={stay}
@@ -107,18 +122,18 @@ function LeaveCard({ leaving, onDone }: { leaving: boolean; onDone: (leave: bool
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-red-50 text-red-600">
           <WarnMark className="warn-pop size-5" />
         </span>
-        <p className={SECTION_TITLE}>Leave?</p>
+        <p className={SECTION_TITLE}>{title}</p>
       </div>
       <p className="rise-in mt-4 text-sm text-slate-600" style={{ animationDelay: "100ms" }}>
-        Your progress won&apos;t be saved
+        {message}
       </p>
       <div className="rise-in mt-5 flex gap-2" style={{ animationDelay: "170ms" }}>
         <button ref={stay} type="button" onClick={() => onDone(false)} className={`group flex-1 ${button("primary")}`}>
-          Stay
+          {stayLabel}
         </button>
         <button type="button" onClick={() => onDone(true)} className={`group flex-1 ${button("leave")}`}>
           <ExitMark className="size-4" />
-          Leave
+          {leaveLabel}
         </button>
       </div>
     </Popup>

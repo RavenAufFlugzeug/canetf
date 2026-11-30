@@ -2144,8 +2144,9 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
    as the Sandbox deck's cat is (her mouth a little "ω"), and the roses on her hat turn, the small
    one the other way and faster. Either
    way, the cup tips a little to the right on its foot (towards her paw) and the saucer a little to the left, with a
-   spring, and her tail swishes to and fro about where it starts. (Each part turns about a point
-   of the drawing, in its own units.) */
+   spring. All the time, her tail swishes to and fro about where it starts, and the coffee moves:
+   the pour drifts and turns on its surface and a ripple spreads now and then. (Each part turns
+   about a point of the drawing, in its own units.) */
 .strategy-cat-mouth,
 .strategy-cat-gasp,
 .strategy-cat-smile {
@@ -2193,6 +2194,36 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
   animation-direction: reverse;
 }
 
+/* Her head, all the time: a slow breath, rising a little and sinking back behind the cup's rim,
+   drifting the least bit side to side on a slightly different beat, so she never looks still. In
+   the drawing's units. */
+.tea-cat-bob {
+  animation:
+    tea-cat-breathe 3.8s ease-in-out infinite,
+    tea-cat-drift 6.2s ease-in-out infinite;
+}
+
+@keyframes tea-cat-breathe {
+  0%,
+  100% {
+    translate: 0 1.5px;
+  }
+  50% {
+    translate: 0 -4px;
+  }
+}
+
+@keyframes tea-cat-drift {
+  0%,
+  100% {
+    transform: translateX(-0.8px);
+  }
+  50% {
+    transform: translateX(0.9px);
+  }
+}
+
+/* The cup, saucer and tail: eased as they move. */
 .strategy-cup,
 .strategy-saucer,
 .strategy-tail {
@@ -2209,19 +2240,82 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
 }
 
 .strategy-tail {
-  transform-origin: 118px 262px;
+  transform-origin: 118px 262px; /* where it starts, behind the cup */
 }
 
 :is(.deck-pile:hover, .deck-pile[data-happy]) .strategy-cup {
-  transform: rotate(9deg); /* towards her paw, on the right */
+  transform: rotate(6deg); /* towards her paw, on the right */
+}
+
+/* The coffee in it keeps nearer level: as the cup tips, its surface tips back the other way
+   inside the cup's opening (and shifts to the low side), with a slosh that overshoots and
+   settles; it never leaves the cup (it is drawn inside the opening). */
+.strategy-coffee {
+  transform-box: view-box;
+  transform-origin: 200px 199px;
+  transition: transform 900ms cubic-bezier(0.25, 1.8, 0.45, 0.9);
+}
+
+:is(.deck-pile:hover, .deck-pile[data-happy]) .strategy-coffee {
+  transform: translateX(3px) rotate(-5deg);
 }
 
 :is(.deck-pile:hover, .deck-pile[data-happy]) .strategy-saucer {
   transform: rotate(-4deg); /* the other way to the cup, and less */
 }
 
+.strategy-tail {
+  animation: strategy-tail-swish 1.8s ease-in-out infinite alternate;
+}
+
+/* Pointed at or clicked, she swishes it faster. */
 :is(.deck-pile:hover, .deck-pile[data-happy]) .strategy-tail {
-  animation: strategy-tail-swish 1.4s ease-in-out infinite alternate;
+  animation-duration: 1.2s;
+}
+
+/* The latte, moving all the time: the pour turning slowly back and forth about its middle,
+   breathing a little (in the coffee's unflattened plane, so on the card it sweeps round the oval
+   surface). */
+.strategy-swirl {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: strategy-swirl 7s ease-in-out infinite alternate;
+}
+
+@keyframes strategy-swirl {
+  from {
+    transform: rotate(-26deg) scale(0.95);
+  }
+  to {
+    transform: rotate(22deg) scale(1.05);
+  }
+}
+
+/* A ripple: a ring of milk spreading out from the middle of the coffee to its rim and fading,
+   once every few seconds. */
+.strategy-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: strategy-ripple 5.5s ease-out infinite;
+}
+
+@keyframes strategy-ripple {
+  0% {
+    opacity: 0;
+    transform: scale(0.15);
+  }
+  8% {
+    opacity: 0.75;
+  }
+  45% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
 }
 
 @keyframes strategy-tail-swish {
@@ -2233,18 +2327,18 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
   }
 }
 
-/* The Teegesellschaft back's garden, pointed at: a breeze. The clouds drift with it and the stars
-   twinkle. In the garden's units (a px is one of them). */
+/* The Teegesellschaft back's garden: a breeze, all the time. The clouds drift with it and the
+   stars twinkle. In the garden's units (a px is one of them). */
 .tea-twinkle {
   transform-box: fill-box;
   transform-origin: center;
 }
 
-.deck-pile:hover .tea-cloud {
+.tea-cloud {
   animation: tea-drift 3s ease-in-out infinite alternate;
 }
 
-.deck-pile:hover .tea-twinkle {
+.tea-twinkle {
   animation: tea-twinkle 0.9s ease-in-out infinite alternate;
 }
 
@@ -3329,15 +3423,24 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
     transition: none;
   }
 
-  :is(.deck-pile:hover, .deck-pile[data-happy]) .strategy-tail {
+  .strategy-tail,
+  .tea-cat-bob,
+  .strategy-swirl,
+  .strategy-ripple {
     animation: none;
+  }
+
+  /* The coffee doesn't slosh. */
+  .strategy-coffee {
+    transition: none;
   }
 
   .deck-pile[data-happy] .strategy-rose {
     animation: none;
   }
 
-  .deck-pile:hover :is(.tea-cloud, .tea-twinkle) {
+  .tea-cloud,
+  .tea-twinkle {
     animation: none;
   }
 
@@ -3550,6 +3653,169 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
   .chip-in,
   .coin-drop,
   .dividend-pop {
+    animation: none;
+  }
+}
+
+/* The Teegesellschaft back's dandelions (components/StrategyCardBack.tsx Dandelion), in the wind,
+   all the time: a gust reaches each a moment after the one to its left (its delay, set inline),
+   so it runs across the field in a wave. The stem bends: rooted at its foot, its curve bows over to
+   the right, then straightens with a small overshoot and settles (.tea-stem, animating the path
+   itself); the head rides on its tip, tipping with it (.tea-head, moving and turning to stay on
+   the tip's end and follow its slope). In the dandelion's own units (before its size and lean).
+   Its loose seeds blow away, rising off to the right, turning a little and fading, then start
+   again. (The same for those in front of the table, in the meadow over it.) */
+.tea-stem {
+  animation: tea-stem 4.2s ease-in-out infinite;
+}
+
+@keyframes tea-stem {
+  0%,
+  100% {
+    d: path("M0 0Q0 -6.5 0 -13");
+  }
+  30% {
+    d: path("M0 0Q0.6 -6.6 4.2 -12.2");
+  }
+  52% {
+    d: path("M0 0Q-0.2 -6.5 -1.4 -12.9");
+  }
+  72% {
+    d: path("M0 0Q0.1 -6.5 0.7 -13");
+  }
+}
+
+/* The grass in the same gusts, bending with the dandelions' stems (the same beat): over to the
+   right from its foot, its blades leaning into it, then back with a small overshoot (no lag). */
+.tea-grass {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: tea-grass 4.2s ease-in-out infinite;
+}
+
+@keyframes tea-grass {
+  0%,
+  100% {
+    transform: skewX(0deg) scaleY(1);
+  }
+  30% {
+    transform: skewX(-22deg) scaleY(0.93);
+  }
+  52% {
+    transform: skewX(7deg) scaleY(1);
+  }
+  72% {
+    transform: skewX(-3deg) scaleY(1);
+  }
+}
+
+/* The leaves at its foot rustle in the same gust, a moment after the stem and much less. */
+.tea-leaves {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: tea-leaves 4.2s ease-in-out infinite;
+}
+
+@keyframes tea-leaves {
+  0%,
+  100% {
+    transform: rotate(0deg) scaleY(1);
+  }
+  32% {
+    transform: rotate(5deg) scaleY(0.96);
+  }
+  55% {
+    transform: rotate(-2deg) scaleY(1);
+  }
+}
+
+.tea-head {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tea-head 4.2s ease-in-out infinite;
+}
+
+@keyframes tea-head {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  30% {
+    transform: translate(4.2px, 0.8px) rotate(17deg);
+  }
+  52% {
+    transform: translate(-1.4px, 0.1px) rotate(-6deg);
+  }
+  72% {
+    transform: translate(0.7px, 0) rotate(3deg);
+  }
+}
+
+.tea-seed {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tea-seed 4.8s ease-out infinite;
+}
+
+@keyframes tea-seed {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(12px, -9px) rotate(28deg);
+  }
+}
+
+/* A gust: a seed sails in from the left edge right across the garden (in the garden's units, a
+   px each), bobbing up and down and tumbling, then is gone until its next round (each its own
+   length, set inline, so the gusts never fall into step). */
+.tea-gust {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: tea-gust 12s linear infinite backwards;
+}
+
+@keyframes tea-gust {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  3% {
+    opacity: 1;
+  }
+  12% {
+    transform: translate(30px, -6px) rotate(60deg);
+  }
+  22% {
+    transform: translate(60px, 3px) rotate(140deg);
+  }
+  32% {
+    opacity: 1;
+    transform: translate(92px, -8px) rotate(220deg);
+  }
+  36%,
+  100% {
+    opacity: 0;
+    transform: translate(112px, -5px) rotate(260deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tea-stem,
+  .tea-head,
+  .tea-leaves,
+  .tea-grass,
+  .tea-seed,
+  .tea-gust {
     animation: none;
   }
 }

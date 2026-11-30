@@ -139,6 +139,9 @@ export function Flower({ x, y, size, spin }: { x: number; y: number; size: numbe
 // The colour of whatever the mark sits on (see the Watch List's mark), for the seams, the
 // rim round the cat's head, and her eyes and mouth.
 const PAPER = "var(--mark-paper, white)";
+// Her eyes: the background's colour, unless set apart (--mark-eye; the Hexerei back's black cat's
+// are yellow).
+const EYE = `var(--mark-eye, ${PAPER})`;
 // The thin seams between the box's faces and flaps: the background's colour, unless set
 // apart (--mark-seam; the Sandbox's card backs make them white).
 const SEAM = `var(--mark-seam, ${PAPER})`;
@@ -230,8 +233,8 @@ export default function LogoMark({
           <path d={HEAD} className="stroke-current" strokeWidth="2" strokeLinejoin="round" />
           <path d={INNER_EARS} style={{ fill: `color-mix(in srgb, currentColor 55%, ${PAPER})` }} />
           {/* Her eyes. */}
-          <circle cx="43" cy="39" r="2.8" style={{ fill: PAPER }} />
-          <circle cx="57" cy="39" r="2.8" style={{ fill: PAPER }} />
+          <circle cx="43" cy="39" r="2.8" style={{ fill: EYE }} />
+          <circle cx="57" cy="39" r="2.8" style={{ fill: EYE }} />
           {/* Her mouth: a small "^" between and just below her eyes; surprised, the same size
               filled in as a little triangle, its corners softly rounded (.logo-mark-gasp);
               happy, a little "ω" (.logo-mark-smile). */}

@@ -24,6 +24,10 @@ import { paletteColor, type PaletteName } from "@/components/EtfBreakdown";
 // about a px each on a full-size card;
 // the book and quill in px from the card's middle.
 const BAND = "#111214";
+// The cat: black (a touch lighter than the band, so her shape still reads against it), outlined in
+// white, with yellow eyes.
+const CAT = "oklch(0.2 0.012 285)";
+const CAT_EYES = "#facc15";
 const MOON = "oklch(0.93 0.1 95)";
 // The moon's shape, a crescent (in its own drawing, 20 square).
 const MOON_SHAPE = "M10 3.5a5 5 0 0 0 6.5 6.5 6.5 6.5 0 1 1-6.5-6.5Z";
@@ -64,6 +68,9 @@ const PAGE = "oklch(0.95 0.035 85)";
 // black for the rest. The left one, the right one a little lighter (catching the light), and the
 // spine darkest.
 const COVER_SHARES = [42, 52, 34];
+// The dark leather brown the covers are turned towards, by day and (deeper) by night.
+const BOOK_BROWN = "oklch(0.38 0.07 50)";
+const BOOK_BROWN_NIGHT = "oklch(0.28 0.055 45)";
 // The two white lines across the spine, in the book's drawing.
 const SPINE_BANDS = "M-5.4 18.6Q0 21 5.4 18.6M-5.4 38.2Q0 40.6 5.4 38.2";
 
@@ -345,7 +352,7 @@ function WitchHat({ id, night }: { id: string; night: boolean }) {
       {/* (Her head is drawn 6 lower than its own units in the logo, out of her box.) */}
       <g transform="translate(0 6)">
         {/* Each part filled, then shaded, then outlined (so the shading never covers an outline). */}
-        <path d={HEAD_TOP} fill="white" />
+        <path d={HEAD_TOP} fill={CAT} />
         {/* The hat, a little bigger than drawn, about where it sits on her head. */}
         <g transform="translate(50 24) scale(1.2) translate(-50 -24)">
           {/* The cone swaying a little while pointed at (.magic-hat), about where it meets the brim,
@@ -467,19 +474,19 @@ function WitchHat({ id, night }: { id: string; night: boolean }) {
             ))}
           </g>
         </g>
-        <path d={HAT_EAR_INNER_EDGE} fill="none" stroke={BAND} strokeWidth="5.5" strokeLinecap="round" />
+        <path d={HAT_EAR_INNER_EDGE} fill="none" stroke="white" strokeWidth="5.5" strokeLinecap="round" />
         <path
           d={HAT_EAR_OUTER_EDGE}
           fill="none"
-          stroke={BAND}
+          stroke="white"
           strokeWidth="5.5"
           strokeLinejoin="round"
           strokeLinecap="butt"
         />
-        <path d={HAT_EAR} fill="white" stroke="white" strokeWidth="2" strokeLinejoin="round" />
-        <path d="M61.6 17.5 56.4 24.5H62.4Z" fill={`color-mix(in srgb, white 55%, ${BAND})`} />
+        <path d={HAT_EAR} fill={CAT} stroke={CAT} strokeWidth="2" strokeLinejoin="round" />
+        <path d="M61.6 17.5 56.4 24.5H62.4Z" fill={`color-mix(in srgb, ${CAT} 55%, white)`} />
         {/* (Closing the hairline seam where this outline meets her own, on her outline's dark band.) */}
-        <path d="M65.9 25.2H67.8V27.6H65.9Z" fill={BAND} />
+        <path d="M65.9 25.2H67.8V27.6H65.9Z" fill="white" />
       </g>
     </svg>
   );
@@ -501,8 +508,10 @@ export default function MagicCardBack({ color }: { color: string }) {
   const toNight = pick((now) => (now === "night-red" ? "night-teal" : "night-red"));
   // A darker shade of the deck's colour (for the book's covers and the pen's barbs).
   const cover = (share: number) => `color-mix(in oklch, ${color} ${share}%, black)`;
-  // The book's covers and spine: as dark by night; by day a little lighter, easing as it changes.
-  const bookCover = (share: number) => cover(nightTime ? share : share + 18);
+  // The book's covers and spine: that shade turned well towards a dark leather brown (deeper by
+  // night); as dark by night, by day a little lighter, easing as it changes.
+  const bookCover = (share: number) =>
+    `color-mix(in oklch, ${cover(nightTime ? share : share + 18)} 50%, ${nightTime ? BOOK_BROWN_NIGHT : BOOK_BROWN})`;
   return (
     <span className="absolute inset-0 rounded-xl bg-white p-[5px] shadow-md ring-1 ring-black/15">
       <span className="relative block size-full">
@@ -553,19 +562,23 @@ export default function MagicCardBack({ color }: { color: string }) {
           {/* A warm light from the book's pages, while she is happy, behind her and the book (so she
               stays crisp in front of it), gently swelling and settling (.magic-light). */}
           <span className="magic-light absolute left-1/2 top-1/2 h-[64px] w-[112px] -translate-x-1/2 translate-y-[-2px] rounded-full" />
-          {/* Her chest, white, behind her head and lifting with it: all the book shows of it is in
+          {/* Her chest, black as she is, behind her head and lifting with it: all the book shows of it is in
               the dip where its pages meet, so that never shows the sky. */}
-          <span className="magic-cat absolute left-1/2 top-1/2 h-4 w-6 -translate-x-1/2 translate-y-[11px] bg-white" />
+          <span className="magic-cat absolute left-1/2 top-1/2 h-4 w-6 -translate-x-1/2 translate-y-[11px]"
+            style={{ background: CAT }}
+          />
           <LogoMark
             id={`${id}-cat`}
             headOnly
-            className="magic-cat logo-mark-out size-[60px] translate-y-[17px] text-white"
-            style={{ ["--mark-paper" as string]: BAND }}
+            className="magic-cat logo-mark-out size-[60px] translate-y-[17px]"
+            style={{ color: CAT, ["--mark-paper" as string]: "white", ["--mark-eye" as string]: CAT_EYES }}
           />
-          {/* Over the bottom of her head, white, lifting with it: while she raises her head, it
+          {/* Over the bottom of her head, black as she is, lifting with it: while she raises her head, it
               hides her head's bottom outline, so in the dip between the pages her head runs on
               into her chest (.magic-chin). */}
-          <span className="magic-cat magic-chin absolute left-1/2 top-1/2 h-[3.6px] w-3 -translate-x-1/2 translate-y-[13.4px] bg-white" />
+          <span className="magic-cat magic-chin absolute left-1/2 top-1/2 h-[3.6px] w-3 -translate-x-1/2 translate-y-[13.4px]"
+            style={{ background: CAT }}
+          />
           {/* Her witch hat, laid over her head in its drawing (so it lifts with her). */}
           <WitchHat id={`${id}-hat`} night={nightTime} />
         </span>
