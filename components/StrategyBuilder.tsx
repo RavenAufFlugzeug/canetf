@@ -1091,7 +1091,7 @@ function TargetEditor({ target, onTarget }: { target: Target; onTarget: (change:
 }
 
 const TARGET_KINDS = [
-  { value: "companies", label: "Companies" },
+  { value: "companies", label: "Stocks" },
   { value: "etfs", label: "ETFs" },
 ] as const;
 
@@ -1165,7 +1165,7 @@ function LegendPicker({
             </span>
             <span className="min-w-0 leading-tight">
               <span className="block text-xs font-semibold text-slate-900">All sectors</span>
-              <span className="block truncate text-[11px] text-slate-500">Every company</span>
+              <span className="block truncate text-[11px] text-slate-500">Every stock</span>
             </span>
           </button>
         </li>
@@ -1210,7 +1210,8 @@ function RiskMonitorEditor({
   onChange,
 }: {
   kind: "risk" | "trend";
-  // (Whether the deck targets companies: a company's price is stable or not against the market.)
+  // (Whether the deck targets stocks: the risk monitor starts on stocks, whose price is
+  // stable or not against the market; else on ETFs, held to the CSA's line. Either can be shown.)
   companies?: boolean;
   value: RiskMonitor;
   onChange: (monitor: RiskMonitor) => void;
@@ -1218,13 +1219,19 @@ function RiskMonitorEditor({
   // The price or dividend and the term shown; and those chosen, while the switch to them fades (as
   // pages switch: the shown fades and softens away, then the chosen fades in, rising a little). The
   // tabs follow the choice at once; what is under them, once it has faded.
+  // (And, for the risk monitor, ETFs or stocks: each its own standard for stable.)
   const [measure, setMeasure] = useState<"price" | "dividend">("price");
   const [term, setTerm] = useState<Term>("short");
-  const [picked, setPicked] = useState({ measure: "price" as "price" | "dividend", term: "short" as Term });
+  const [asset, setAsset] = useState<Asset>(companies ? "company" : "etf");
+  const [picked, setPicked] = useState({
+    measure: "price" as "price" | "dividend",
+    term: "short" as Term,
+    asset: (companies ? "company" : "etf") as Asset,
+  });
   const [switching, setSwitching] = useState(false);
   // (The latest choice, for when the fade is done: chosen again meanwhile, it shows that one.)
   const latest = useRef(picked);
-  const pick = (next: { measure: "price" | "dividend"; term: Term }) => {
+  const pick = (next: typeof picked) => {
     setPicked(next);
     latest.current = next;
     if (switching) return;
@@ -1234,11 +1241,14 @@ function RiskMonitorEditor({
       () => {
         setMeasure(latest.current.measure);
         setTerm(latest.current.term);
+        setAsset(latest.current.asset);
         setSwitching(false);
       },
       calm ? 0 : FADE_MS,
     );
   };
+  // (Stocks' stable line, against the market: their price, in the risk monitor.)
+  const vsMarket = kind === "risk" && asset === "company" && measure === "price";
   // The section whose standard is being explained, in a pop-up (none: no pop-up).
   const [why, setWhy] = useState<Section | null>(null);
   const m = value[measure][term];
@@ -1259,7 +1269,7 @@ function RiskMonitorEditor({
   const yearly = (measure === "price" ? overAYear(m) : m.months > 12) ? " a year" : "";
   return (
     <section aria-label="Risk monitor">
-      {why && <StandardNotes section={why} measure={measure} term={term} companies={companies} onClose={() => setWhy(null)} />}
+      {why && <StandardNotes section={why} measure={measure} term={term} companies={vsMarket} onClose={() => setWhy(null)} />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-sm text-slate-600">
           {kind === "risk"
@@ -1267,7 +1277,12 @@ function RiskMonitorEditor({
             : "Reports whether the price and the dividend rose or fell, over each term."}
         </p>
       </div>
-      <div className="mt-5 flex">
+      {kind === "risk" && (
+        <div className="mt-5 flex">
+          <SlideTabs label="ETF or company share" value={picked.asset} onChange={(a) => pick({ ...picked, asset: a })} options={ASSETS} />
+        </div>
+      )}
+      <div className={`${kind === "risk" ? "mt-3" : "mt-5"} flex`}>
         <SlideTabs
           label="Price or dividend"
           value={picked.measure}
@@ -1278,7 +1293,7 @@ function RiskMonitorEditor({
       <div className="mt-3 flex">
         <SlideTabs label="Which term" size="xs" value={picked.term} onChange={(t) => pick({ ...picked, term: t })} options={RISK_TERMS} />
       </div>
-      <div key={`${measure}-${term}`} className={`${switching ? "view-out" : "view-in"} mt-5 max-w-2xl`}>
+      <div key={`${asset}-${measure}-${term}`} className={`${switching ? "view-out" : "view-in"} mt-5 max-w-2xl`}>
         {/* How long the term is: a heading (its reset at its end), then its length. */}
         <div className="flex min-h-6 flex-wrap items-center gap-x-2 text-xs">
           <span className="font-semibold uppercase tracking-wide text-slate-900">Length</span>
@@ -1325,6 +1340,15 @@ function RiskMonitorEditor({
             Its change was at least
             <SignedFigure value={f.rise} sign={1} label="Rise" onChange={(rise) => setFigures({ rise })} />{yearly}
           </li>
+          {/* Between the two: stable (its range is theirs, so nothing here to set). */}
+          <li className={ANSWER_ROW}>
+            <Answer word="Stable" />
+            Its change was between
+            <ShownFigure value={f.fall} sign={-1} />
+            and
+            <ShownFigure value={f.rise} sign={1} />
+            {yearly}
+          </li>
           <li className={ANSWER_ROW}>
             <Answer word="Fall" />
             Its change was
@@ -1341,7 +1365,7 @@ function RiskMonitorEditor({
           title="Movement"
           linked
           reset={
-            companies && measure === "price" ? (
+            vsMarket ? (
               <ResetButton
                 shown={(m.market ?? MARKET_LINE.standard) !== MARKET_LINE.standard}
                 onReset={() => update({ market: MARKET_LINE.standard })}
@@ -1351,10 +1375,10 @@ function RiskMonitorEditor({
             )
           }
         >
-          {companies && measure === "price" ? (
+          {vsMarket ? (
             <>
               <li className={ANSWER_ROW}>
-                <Answer word="Stable" />
+                <Answer word="Stable" level />
                 Its swings stayed within
                 <MarketFigure value={m.market ?? MARKET_LINE.standard} label="Stable within" onChange={(market) => update({ market })} />
                 the market&apos;s
@@ -1369,7 +1393,7 @@ function RiskMonitorEditor({
           ) : (
             <>
           <li className={ANSWER_ROW}>
-            <Answer word="Stable" />
+            <Answer word="Stable" level />
             Along the way, it stayed between
             <SignedFigure value={f.steady.down} sign={-1} label="Stable from" onChange={(down) => setFigures({ steady: { ...f.steady, down } })} />
             and
@@ -1433,6 +1457,11 @@ function AnswerGroup({
   );
 }
 
+type Asset = "etf" | "company";
+const ASSETS = [
+  { value: "etf", label: "ETF" },
+  { value: "company", label: "Stock" },
+] as const;
 const RISK_MEASURES = [
   { value: "price", label: "Price" },
   { value: "dividend", label: "Dividend" },
@@ -1567,6 +1596,20 @@ function MarketFigure({ value, label, onChange }: { value: number; label: string
       <button type="button" aria-label={`Raise ${label}`} onClick={() => go(1)} disabled={value >= MARKET_LINE.max} className={`${STEP_BUTTON} w-7`}>
         <StepMark plus />
       </button>
+    </span>
+  );
+}
+
+// A figure shown, not set (one that follows others, as the trend's stable range follows its rise and
+// fall): in a plain box, signed and coloured as the steppers' are, rolling as it changes.
+function ShownFigure({ value, sign }: { value: number; sign: 1 | -1 }) {
+  return (
+    <span className="inline-flex rounded-lg border border-dashed border-slate-200 bg-slate-50">
+      <RollingValue
+        value={value}
+        text={(n) => `${n > 0 ? `+${n}` : `−${Math.abs(n)}`}%`}
+        className={`h-7 w-14 text-xs font-semibold ${sign > 0 ? "text-emerald-700" : "text-red-700"}`}
+      />
     </span>
   );
 }
@@ -1918,7 +1961,7 @@ function StandardNotes({
         {section === "movement" && companies && measure === "price" ? (
           <>
             <p>
-              {b("Against the market, for company shares.")}{" "}There is no regulator&apos;s standard for single stocks,
+              {b("Against the market, for stocks.")}{" "}There is no regulator&apos;s standard for single stocks,
               and they swing far more than funds: a large, established company typically 20% to 35% a year, against 10%
               to 16% for a broad index ETF. Held to the CSA&apos;s fund line, almost every stock would fluctuate.
             </p>
@@ -1959,16 +2002,31 @@ const DIVIDEND_TERM: Record<Term, string> = {
 };
 // An answer: a tag, its icon in a round badge, then its name. Rise in green and fall in red; stable
 // and fluctuate the same, in black and white. Each icon on a 16-point grid: a rising line with its
-// arrowhead, a falling one, a smooth wave, a level line held at both ends.
+// arrowhead, a falling one, a smooth wave, a balance scale.
 type AnswerWord = "Rise" | "Fall" | "Fluctuate" | "Stable";
+const LEVEL_ICON = (
+  <>
+    <path d="M4 8h8" />
+    <circle cx="3" cy="8" r="1.25" fill="currentColor" stroke="none" />
+    <circle cx="13" cy="8" r="1.25" fill="currentColor" stroke="none" />
+  </>
+);
 const ANSWER_LOOK: Record<AnswerWord, { tag: string; badge: string; icon: React.ReactNode }> = {
   Rise: {
     tag: "bg-emerald-50 text-emerald-800 ring-emerald-200",
     badge: "bg-emerald-600 text-white",
     icon: (
       <>
-        <path d="M2.75 11.25 6.5 7.5l2.5 2.5 4.25-4.25" />
-        <path d="M9.75 5.75h3.5v3.5" />
+        {/* Four bars stepping up under a zigzag arrow climbing across them, its head at the top
+            right (a gap between the bars and the arrow). */}
+        <g fill="currentColor" stroke="none">
+          <rect x="1.75" y="10.4" width="2.25" height="4.35" rx="0.4" />
+          <rect x="5" y="9.7" width="2.25" height="5.05" rx="0.4" />
+          <rect x="8.25" y="9.1" width="2.25" height="5.65" rx="0.4" />
+          <rect x="11.5" y="7.6" width="2.25" height="7.15" rx="0.4" />
+          <path d="M15.4 2.3 13.85 6.1 11.4 3.1Z" />
+        </g>
+        <path d="M1.4 8.9 5.6 6.2l2.5 1.7 4.7-3.75" strokeWidth="1.7" />
       </>
     ),
   },
@@ -1977,8 +2035,16 @@ const ANSWER_LOOK: Record<AnswerWord, { tag: string; badge: string; icon: React.
     badge: "bg-red-600 text-white",
     icon: (
       <>
-        <path d="M2.75 4.75 6.5 8.5 9 6l4.25 4.25" />
-        <path d="M9.75 10.25h3.5v-3.5" />
+        {/* Four bars stepping down under a zigzag arrow falling across them, its head at the bottom
+            right (a gap between the bars and the arrow). */}
+        <g fill="currentColor" stroke="none">
+          <rect x="1.75" y="6.6" width="2.25" height="8.15" rx="0.4" />
+          <rect x="5" y="8" width="2.25" height="6.75" rx="0.4" />
+          <rect x="8.25" y="8.7" width="2.25" height="6.05" rx="0.4" />
+          <rect x="11.5" y="12.2" width="2.25" height="2.55" rx="0.4" />
+          <path d="M15.4 10.1 11.5 9.45 14.15 6.45Z" />
+        </g>
+        <path d="M1.4 2.6 5.6 5.95l2.5-1.55 4.6 3.75" strokeWidth="1.7" />
       </>
     ),
   },
@@ -1992,15 +2058,18 @@ const ANSWER_LOOK: Record<AnswerWord, { tag: string; badge: string; icon: React.
     badge: "bg-slate-900 text-white",
     icon: (
       <>
-        <path d="M4 8h8" />
-        <circle cx="3" cy="8" r="1.25" fill="currentColor" stroke="none" />
-        <circle cx="13" cy="8" r="1.25" fill="currentColor" stroke="none" />
+        {/* A balance scale: post and base, a level beam, a pan hung from each end. */}
+        <path d="M8 2.75v10M5.25 13.25h5.5M2.75 4.5h10.5" />
+        <path d="M2.75 4.5 1.25 8.75M2.75 4.5l1.5 4.25M13.25 4.5l-1.5 4.25M13.25 4.5l1.5 4.25" strokeWidth="1.3" />
+        <path d="M1 8.75h3.5a1.75 1.6 0 0 1-3.5 0ZM11.5 8.75H15a1.75 1.6 0 0 1-3.5 0Z" fill="currentColor" strokeWidth="1" />
       </>
     ),
   },
 };
-function Answer({ word }: { word: AnswerWord }) {
-  const look = ANSWER_LOOK[word];
+// (`level`: stable as a level line held at both ends, not the balance scale: in the risk monitor's
+// movement, beside fluctuating.)
+function Answer({ word, level = false }: { word: AnswerWord; level?: boolean }) {
+  const look = level ? { ...ANSWER_LOOK[word], icon: LEVEL_ICON } : ANSWER_LOOK[word];
   const badge = (
     <span className={`grid size-[18px] shrink-0 place-items-center rounded-full ${look.badge}`}>
       <svg aria-hidden viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">

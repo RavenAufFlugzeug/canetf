@@ -83,7 +83,7 @@ export const ETF_HOLDINGS = {
   mixed: "Mixed",
   funds: "Other ETFs",
   credit: "Credit (bonds)",
-  companies: "Companies",
+  companies: "Stocks",
 } as const;
 export type EtfHolding = keyof typeof ETF_HOLDINGS;
 export type Target = { kind: "companies" | "etfs"; kinds: string[]; sectors: string[]; holding: EtfHolding };
