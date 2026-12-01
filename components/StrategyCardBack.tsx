@@ -192,8 +192,17 @@ const TABLE_SCALE = 0.7;
 const TABLE_BODY = 0.78;
 const TABLE_LEGS = ["M-48 500H-14V566H-48Z", "M183 596H217V666H183Z", "M414 500H448V566H414Z"];
 const TABLE_LEG = "oklch(0.34 0.05 45)";
+// On each front side, near its top, three four-pointed stars in a row, creamy white outlined in
+// white, the middle one biggest, its bottom point long; slanted with the side (each about its own
+// middle). The left side's [path, x, y]; the right side's are them mirrored. In the table's units.
+const TABLE_STARS: [string, number, number][] = [
+  ["M-8 385.3Q-5.6 397.9 7 400.3Q-5.6 402.7 -8 415.3Q-10.4 402.7 -23 400.3Q-10.4 397.9 -8 385.3Z", -8, 400.3],
+  ["M68 416.3Q72 437.3 93 441.3Q72 445.3 68 488.8Q64 445.3 43 441.3Q64 437.3 68 416.3Z", 68, 441.3],
+  ["M146 455.2Q148.6 468.6 162 471.2Q148.6 473.7 146 487.2Q143.4 473.7 130 471.2Q143.4 468.6 146 455.2Z", 146, 471.2],
+];
+const TABLE_STAR_FILL = "oklch(0.985 0.03 92)";
 const TABLE_LEFT =
-  "M-50 368Q-50 337-22 350L186 446Q200 452 200 466V686C179 676 181 654 160 644C139 634 139 662 118 652C97 642 97 616 76 606C55 596 55 624 34 614C13 604 13 578 -8 568C-29 558 -29 570 -50 560Z";
+  "M-50 368Q-50 337-22 350L186 446Q200 452 200 466L200 686C179 676 181 654 160 644 139 634 139 662 118 652 97 642 97 616 76 606 55 596 55 624 34 614 13 604 13 578 -8 568 -29 558 -29 570 -50 560Z";
 
 // The card's background, a garden under a pastel sky: the sky light blue fading to pink at the
 // horizon, sparkles and twinkling stars in it, fluffy clouds outlined in pastel along the
@@ -244,6 +253,8 @@ const DANDELION_STEM_INK = "oklch(0.58 0.12 175)";
 const DANDELION_SEED_INK = "oklch(0.84 0.06 300)";
 const DANDELION_R = 4.6;
 const WAVE_S = 4.2; // one gust's round (.tea-dandelion)
+// The table's red cloth in the wind keeps time with the grass, a little after it.
+const CLOTH_WIND = { animationDelay: `${-WAVE_S + 0.4}s`, animationDuration: `${WAVE_S}s` };
 const WAVE_CROSS_S = 1.8; // how long a gust takes to cross the garden
 const DANDELIONS: [number, number, number, number][] = [
   // Far off, on the back hill (the first BACK_HILL of them, behind the middle hill).
@@ -323,31 +334,15 @@ function leavesOf(x: number, y: number) {
 const GRASS: [number, number, number, number][] = [
   // Behind the table: on the back hill and the middle hill.
   [26, 80.5, 0.55, 0],
-  [12, 82.5, 0.48, 0],
   [74, 77, 0.6, 0],
-  [80, 78.5, 0.45, 0],
-  [97, 82, 0.5, 0],
   [3, 108, 0.9, 1],
-  [7, 99.5, 0.65, 1],
-  [15, 109, 0.8, 1],
-  [24, 101.5, 0.75, 1],
   [96, 101, 0.85, 1],
-  [89, 110, 0.75, 1],
-  [77, 108, 0.7, 1],
 ];
 const FRONT_GRASS: [number, number, number, number][] = [
   // In front of the table: at its foot, and along the front of the card (the dark hill at the left).
   [31, 117, 0.85, 1],
-  [48, 114.5, 0.7, 1],
-  [58, 121, 0.8, 1],
-  [76, 115.5, 0.75, 1],
   [80, 113, 0.8, 1],
-  [4, 125.5, 1, 2],
-  [10, 120.5, 0.9, 2],
   [16, 129, 0.9, 2],
-  [35, 126.5, 0.85, 2],
-  [42, 130, 1.05, 1],
-  [47, 122, 0.75, 2],
   [64, 126, 0.95, 1],
 ];
 // Each hill's grass and leaves: [darker, lighter], each close to the hill's own green (so they sit
@@ -624,13 +619,33 @@ export default function StrategyCardBack({ color }: { color: string }) {
               {/* Its body down its two front sides, shortened (squashed up from the top's edge), so
                   it stands up off the ground on its legs. */}
               <g transform={`translate(0 368) scale(1 ${TABLE_BODY}) translate(0 -368)`}>
-                <path d={TABLE_LEFT} fill={`color-mix(in oklch, ${color} 85%, black)`} />
+                {/* (Its hem swaying in the wind: .tea-cloth-*.) */}
                 <path
                   d={TABLE_LEFT}
-                  transform="translate(400 0) scale(-1 1)"
-                  fill={`color-mix(in oklch, ${color} 70%, black)`}
+                  className="tea-cloth-left"
+                  style={CLOTH_WIND}
+                  fill={`color-mix(in oklch, ${color} 85%, black)`}
                 />
+                <g transform="translate(400 0) scale(-1 1)">
+                  <path
+                    d={TABLE_LEFT}
+                    className="tea-cloth-right"
+                    style={CLOTH_WIND}
+                    fill={`color-mix(in oklch, ${color} 70%, black)`}
+                  />
+                </g>
               </g>
+              {/* Its stars, on both front sides (the right's mirrored). */}
+              {[undefined, "translate(400 0) scale(-1 1)"].map((mirror) => (
+                <g key={mirror ?? "left"} transform={mirror} fill={TABLE_STAR_FILL} strokeWidth="5">
+                  {/* (Going along a little as the cloth sways: .tea-stars-*.) */}
+                  <g className={mirror ? "tea-stars-right" : "tea-stars-left"} style={CLOTH_WIND}>
+                    {TABLE_STARS.map(([d, x, y]) => (
+                      <path key={d} d={d} transform={`translate(${x} ${y}) skewY(24.7) translate(${-x} ${-y})`} />
+                    ))}
+                  </g>
+                </g>
+              ))}
               <path d={TABLE_TOP} fill={color} />
             </g>
             {/* Drawn wide, then narrowed and stretched up about its centre, so it stands taller. */}

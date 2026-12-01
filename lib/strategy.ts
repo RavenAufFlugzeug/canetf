@@ -106,16 +106,175 @@ export function normalTarget(
 // A deck's other cards (besides its one target card): at most one starting card, and as many buy,
 // sell and monthly cards as it needs. Each is its kind and, for the kinds a deck can have several
 // of, its name (no two cards in a deck share one); what it does is to come.
-export type CardKind = "starting" | "buy" | "sell" | "monthly";
+export type CardKind = "starting" | "buy" | "sell" | "monthly" | "risk" | "trend";
+// Indicator cards (the risk and trend monitors) do nothing themselves: they watch what the deck
+// targets and report on it, for other cards' logic to use (to buy only while the price is rising,
+// say, or to hold while a fall is short-term but the long trend is up). Every deck has one of each,
+// always: they are edited, never added or discarded. The others are action cards.
+export const INDICATOR_KINDS: CardKind[] = ["risk", "trend"];
+export const isIndicator = (kind: CardKind) => INDICATOR_KINDS.includes(kind);
+
+// The risk monitor: for the price and the dividend, over the short, medium and long term, two
+// answers, each from a pair that can't both hold (each term's length its own: `months`):
+//  - Its direction: it rose (its change over the term at least `rise`%, positive) or fell (at most
+//    `fall`%, negative); between them, neither. Over more than a year, a year on average.
+//  - Its movement: it was stable (along the way, from where the term began, it stayed between
+//    `steady.down`% and `steady.up`%) or else it fluctuated (it went past them): one range for both.
+// The dividend's terms: the short, the latest payment against the one before; the medium, the
+// last twelve months' payments against the twelve before; the long, that yearly total's change.
+// Standard measures to start with (RISK_STANDARD; where each comes from: RiskMonitorEditor's
+// notes, StandardNotes in components/StrategyBuilder.tsx). The price's stable range is the CSA's
+// low-to-medium volatility ceiling (11% a year) over the term's length (by the square root of time:
+// about 3% over a month, 11% over a year, 25% over five years).
+export type Term = "short" | "medium" | "long";
+export const TERMS: Term[] = ["short", "medium", "long"];
+export type Range = { down: number; up: number }; // down below zero, up above it
+// (`days`: a price term's length, in trading days, in place of months. `setAt`: the length, in
+// trading days, its figures were set for; at another length they are carried to it: figuresOf.)
+// (`market`: for a company's price, the stable line against the market's own swing over the same
+// term (the S&P/TSX Composite's volatility), as a multiple of it: stable while it swung no more than
+// that, fluctuating past it. There is no regulator's standard for single stocks, which swing far
+// more than funds; measuring against the market is the idea behind beta. Funds use `steady`.)
+export type Measure = {
+  months: number;
+  days?: number;
+  setAt?: number;
+  rise: number;
+  fall: number;
+  steady: Range;
+  market?: number;
+};
+// A company's stable line against the market: its standard (as much as the market swings), and
+// how far it can be set.
+export const MARKET_LINE = { standard: 1, min: 0.5, max: 3, step: 0.1 } as const;
+// A price term's length, in trading days (about 252 a year): its standard, and how short and long it
+// can be. The short term: 20 (about a month: the span of the 20-day moving average, the usual
+// short-term trend line); the medium: 252 (a year, as fund fact sheets report); the long: 1,260 (five
+// years, likewise).
+export const TERM_DAYS: Record<Term, { standard: number; min: number; max: number }> = {
+  short: { standard: 20, min: 5, max: 60 },
+  medium: { standard: 252, min: 40, max: 504 },
+  long: { standard: 1260, min: 150, max: 2520 },
+};
+// The lengths the medium and long terms can be loaded from, the standard first.
+export const TERM_PRESETS: Partial<Record<Term, { days: number; name: string }[]>> = {
+  medium: [
+    { days: 252, name: "1 year" },
+    { days: 126, name: "6 months" },
+    { days: 50, name: "50-day moving average" },
+  ],
+  long: [
+    { days: 1260, name: "5 years" },
+    { days: 2520, name: "10 years" },
+    { days: 756, name: "3 years" },
+    { days: 200, name: "200-day moving average" },
+  ],
+};
+// A term's length in trading days (a dividend term's months taken as 21 trading days each).
+export const lengthOf = (m: Measure) => m.days ?? m.months * 21;
+// Figures set for one length (in trading days), carried to another, so they mean the same over it:
+//  - Rise and fall: over a year, counted a year on average, so they stay; up to a year, a total
+//    change, so it scales with the length (from the yearly rate it stands for).
+//  - The stable range: volatility grows with the square root of time, so it scales by that.
+// Each rounded to the half point the steppers move by, and kept off zero. Always carried from where
+// they were set (never step by step), so rounding never adds up.
+export type Figures = Pick<Measure, "rise" | "fall" | "steady">;
+export function carry(f: Figures, from: number, to: number): Figures {
+  if (from === to) return { rise: f.rise, fall: f.fall, steady: f.steady };
+  const yearly = (n: number) => (from > 252 ? n : (n * 252) / from);
+  const over = (rate: number) => (to > 252 ? rate : (rate * to) / 252);
+  const half = (n: number, sign: 1 | -1) => sign * Math.max(0.5, Math.round(Math.abs(n) * 2) / 2);
+  const root = Math.sqrt(to / from);
+  return {
+    rise: half(over(yearly(f.rise)), 1),
+    fall: half(over(yearly(f.fall)), -1),
+    steady: { down: half(f.steady.down * root, -1), up: half(f.steady.up * root, 1) },
+  };
+}
+// A term's figures at the length it has now: as set, carried from the length they were set for.
+export const figuresOf = (m: Measure): Figures => carry(m, m.setAt ?? lengthOf(m), lengthOf(m));
+// The standard's figures for a term, at the length it has now.
+export const standardAt = (standard: Measure, m: Measure): Figures => carry(standard, lengthOf(standard), lengthOf(m));
+// Whether a price term is over a year long (its rise and fall then counted a year on average).
+export const overAYear = (m: Measure) => (m.days !== undefined ? m.days > 252 : m.months > 12);
+export type RiskMonitor = { price: Record<Term, Measure>; dividend: Record<Term, Measure> };
+export const RISK_STANDARD: RiskMonitor = {
+  price: {
+    short: { months: 1, days: 20, rise: 2, fall: -2, steady: { down: -3, up: 3 } },
+    medium: { months: 12, days: 252, rise: 5, fall: -5, steady: { down: -11, up: 11 } },
+    long: { months: 60, days: 1260, rise: 3, fall: -3, steady: { down: -25, up: 25 } },
+  },
+  dividend: {
+    short: { months: 0, rise: 2, fall: -2, steady: { down: -2, up: 2 } },
+    medium: { months: 12, rise: 2, fall: -2, steady: { down: -5, up: 5 } },
+    long: { months: 60, rise: 1, fall: -1, steady: { down: -10, up: 10 } },
+  },
+};
+// A deck's risk monitor: its own, any part it lacks (or kept in an older form) the standard's.
+// The two monitors share a form (RiskMonitor): each a length and figures for each term. The risk
+// monitor uses its stable range (stable or fluctuating); the trend monitor its rise and fall. Each
+// kept on its own, so one's lengths don't change the other's.
+export const riskOf = (s: Strategy) => monitorOf(s.riskMonitor);
+// (The trend monitor's, from before it had its own: the risk monitor's, which held its rise and fall.)
+export const trendOf = (s: Strategy) => monitorOf(s.trendMonitor ?? s.riskMonitor);
+function monitorOf(kept: RiskMonitor | undefined): RiskMonitor {
+  const r = kept as Partial<Record<"price" | "dividend", Partial<Record<Term, Partial<Measure>>>>> | undefined;
+  const ok = (n: unknown, sign: 1 | -1) => typeof n === "number" && n * sign > 0;
+  const okRange = (v: unknown) => !!v && ok((v as Range).down, -1) && ok((v as Range).up, 1);
+  const pick = (standard: Record<Term, Measure>, kept?: Partial<Record<Term, Partial<Measure>>>) =>
+    Object.fromEntries(
+      TERMS.map((t) => {
+        const k = kept?.[t] ?? {};
+        const st = standard[t];
+        return [
+          t,
+          {
+            // (A dividend's terms follow its payment schedule: always the standard's.)
+            months: standard === RISK_STANDARD.dividend || typeof k.months !== "number" ? st.months : k.months,
+            // (Figures never set again were set for the standard's length.)
+            setAt: typeof k.setAt === "number" && k.setAt > 0 ? k.setAt : lengthOf(st),
+            ...(st.days !== undefined
+              ? {
+                  days:
+                    typeof k.days === "number" && k.days >= TERM_DAYS[t].min && k.days <= TERM_DAYS[t].max
+                      ? k.days
+                      : st.days,
+                }
+              : {}),
+            rise: ok(k.rise, 1) ? k.rise! : st.rise,
+            fall: ok(k.fall, -1) ? k.fall! : st.fall,
+            steady: okRange(k.steady) ? k.steady! : st.steady,
+            market:
+              typeof k.market === "number" && k.market >= MARKET_LINE.min && k.market <= MARKET_LINE.max
+                ? k.market
+                : MARKET_LINE.standard,
+          },
+        ];
+      }),
+    ) as Record<Term, Measure>;
+  return { price: pick(RISK_STANDARD.price, r?.price), dividend: pick(RISK_STANDARD.dividend, r?.dividend) };
+}
+// A deck's two indicator cards, as cards (they are kept as settings, not among its cards).
+export const RISK_CARD_ID = -2;
+export const TREND_CARD_ID = -3;
 export type DeckCard = { id: number; kind: CardKind; name?: string };
+// What a card of each kind is called, in a default name ("New buy card", "New risk monitor").
+const NOUN: Record<CardKind, string> = {
+  starting: "starting card",
+  buy: "buy card",
+  sell: "sell card",
+  monthly: "monthly card",
+  risk: "risk monitor",
+  trend: "trend monitor",
+};
 // The kinds a deck can have several of: these cards are named.
-export const named = (kind: CardKind) => kind !== "starting";
+export const named = (kind: CardKind) => kind !== "starting" && !isIndicator(kind);
 // A card's name: its own, or its kind's (the starting card's, which has none of its own).
-export const cardName = (c: DeckCard) => c.name?.trim() || (c.kind === "starting" ? "Starting" : `New ${c.kind} card`);
+export const cardName = (c: DeckCard) => c.name?.trim() || (c.kind === "starting" ? "Starting" : `New ${NOUN[c.kind]}`);
 // A name for a new card of a kind, not yet used in the deck: "New buy card", then "New buy card 2"...
 export function freshName(cards: DeckCard[], kind: CardKind) {
   const taken = new Set(cards.map((c) => cardName(c).toLowerCase()));
-  const base = `New ${kind} card`;
+  const base = `New ${NOUN[kind]}`;
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${base} ${n}`;
     if (!taken.has(name.toLowerCase())) return name;
@@ -129,10 +288,15 @@ export function nameProblem(name: string, cards: DeckCard[], self?: number) {
     return "Another card in this deck has that name.";
   return null;
 }
-// Whether a card of this kind can be added: a deck has one starting card at most.
-export const canAdd = (cards: DeckCard[], kind: CardKind) => kind !== "starting" || !cards.some((c) => c.kind === kind);
-// How many cards a deck holds: its cards and its target card, if it has one.
-export const cardCount = (s: Strategy) => (s.cards?.length ?? 0) + (s.target ? 1 : 0);
+// Whether a card of this kind can be added: a deck has one starting card at most, and its
+// indicators always (never added).
+export const canAdd = (cards: DeckCard[], kind: CardKind) =>
+  isIndicator(kind) ? false : kind !== "starting" || !cards.some((c) => c.kind === kind);
+// A deck's own cards (its action cards: any indicator kept among them before is left out).
+export const deckCards = (s: Strategy) => (s.cards ?? []).filter((c) => !isIndicator(c.kind));
+// How many cards a deck holds: its action cards, its target card if it has one, and its two
+// indicators.
+export const cardCount = (s: Strategy) => deckCards(s).length + (s.target ? 1 : 0) + INDICATOR_KINDS.length;
 
 export type Strategy = {
   id: number;
@@ -147,6 +311,8 @@ export type Strategy = {
   plan?: Plan;
   target?: Target; // its target card (none, until one is made)
   cards?: DeckCard[]; // its other cards (none, if none kept)
+  riskMonitor?: RiskMonitor; // its risk monitor's settings (riskOf: the standard's, if none)
+  trendMonitor?: RiskMonitor; // its trend monitor's (trendOf)
 };
 // What is kept: the decks, the one open, and the card being edited in each.
 

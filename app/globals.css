@@ -1281,7 +1281,8 @@ html[data-company-leaving] .company-view {
   transform-box: fill-box;
 }
 
-.group:enabled:hover .test-mark-drop {
+.group:enabled:hover .test-mark-drop,
+.mark-tile:hover .test-mark-drop {
   animation: test-mark-drop 650ms cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 
@@ -1295,7 +1296,8 @@ html[data-company-leaving] .company-view {
   }
 }
 
-.group:enabled:hover .test-mark-rise {
+.group:enabled:hover .test-mark-rise,
+.mark-tile:hover .test-mark-rise {
   animation: test-mark-rise 650ms cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 
@@ -1313,7 +1315,8 @@ html[data-company-leaving] .company-view {
   transition: transform 450ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
-.group:enabled:hover .test-mark-sun {
+.group:enabled:hover .test-mark-sun,
+.mark-tile:hover .test-mark-sun {
   transform: translateY(-1.5px);
 }
 
@@ -1326,7 +1329,8 @@ html[data-company-leaving] .company-view {
     opacity 300ms ease-out;
 }
 
-.group:enabled:hover .test-mark-rays {
+.group:enabled:hover .test-mark-rays,
+.mark-tile:hover .test-mark-rays {
   opacity: 1;
   transform: none;
 }
@@ -1335,7 +1339,8 @@ html[data-company-leaving] .company-view {
   transform-origin: left center;
 }
 
-.group:enabled:hover .test-mark-week {
+.group:enabled:hover .test-mark-week,
+.mark-tile:hover .test-mark-week {
   animation: test-mark-week 550ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
@@ -1349,7 +1354,8 @@ html[data-company-leaving] .company-view {
   transform-origin: center;
 }
 
-.group:enabled:hover .test-mark-date {
+.group:enabled:hover .test-mark-date,
+.mark-tile:hover .test-mark-date {
   animation: test-mark-date 450ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
 }
 
@@ -1363,7 +1369,8 @@ html[data-company-leaving] .company-view {
   transform-origin: left center;
 }
 
-.group:enabled:hover .test-mark-flag {
+.group:enabled:hover .test-mark-flag,
+.mark-tile:hover .test-mark-flag {
   animation: test-mark-flag 900ms ease-in-out infinite;
 }
 
@@ -1392,10 +1399,12 @@ html[data-company-leaving] .company-view {
 /* The full backtest's chip (ChipMark): its pins light a side at a time round it and its core
    glows, while pointed at or at work (.test-mark-busy). */
 .group:enabled:hover .test-mark-pin,
+.mark-tile:hover .test-mark-pin,
 .test-mark-busy .test-mark-pin {
   animation: test-mark-pin 600ms ease-in-out infinite;
 }
 .group:enabled:hover .test-mark-core,
+.mark-tile:hover .test-mark-core,
 .test-mark-busy .test-mark-core {
   animation: test-mark-core 600ms ease-in-out infinite;
 }
@@ -1637,7 +1646,8 @@ html[data-company-leaving] .company-view {
   }
 }
 
-.group:enabled:hover .test-mark-spin {
+.group:enabled:hover .test-mark-spin,
+.mark-tile:hover .test-mark-spin {
   animation: test-mark-spin 700ms cubic-bezier(0.3, 1.3, 0.5, 1);
 }
 
@@ -1651,7 +1661,8 @@ html[data-company-leaving] .company-view {
   transition: transform 300ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
-.group:enabled:hover .test-mark-out {
+.group:enabled:hover .test-mark-out,
+.mark-tile:hover .test-mark-out {
   transform: translateX(2px);
 }
 
@@ -2220,6 +2231,224 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
   }
   50% {
     transform: translateX(0.9px);
+  }
+}
+
+/* The Teegesellschaft table's red cloth in the wind, as one piece: its top edge stays put on the
+   table while its wavy hem swings a little with each gust and settles, both sides together (the
+   right side is drawn mirrored, so it moves the other way in its own units, the same way on
+   screen, and the front corner stays joined); the stars on it go along a little. In the same gusts
+   as the grass (its delay set inline). */
+.tea-cloth-left,
+.tea-cloth-right,
+.tea-stars-left,
+.tea-stars-right {
+  animation: tea-cloth-left 4.2s ease-in-out infinite;
+}
+
+.tea-cloth-right {
+  animation-name: tea-cloth-right;
+}
+
+.tea-stars-left {
+  animation-name: tea-stars-left;
+}
+
+.tea-stars-right {
+  animation-name: tea-stars-right;
+}
+
+@keyframes tea-cloth-left {
+  0%,
+  100% {
+    d: path("M-50 368Q-50 337-22 350L186 446Q200 452 200 466L200 686C179 676 181 654 160 644 139 634 139 662 118 652 97 642 97 616 76 606 55 596 55 624 34 614 13 604 13 578 -8 568 -29 558 -29 570 -50 560Z");
+  }
+  30% {
+    d: path("M-50 368Q-50 337-22 350L186 446Q200 452 200 466L209 682C188 672 190 650 169 640 148 630 148 658 127 648 106 638 106 612 85 602 64 592 64 620 43 610 22 600 22 574 1 564 -20 554 -20 566 -41 556Z");
+  }
+  52% {
+    d: path("M-50 368Q-50 337-22 350L186 446Q200 452 200 466L196 686.5C175 676.5 177 654.5 156 644.5 135 634.5 135 662.5 114 652.5 93 642.5 93 616.5 72 606.5 51 596.5 51 624.5 30 614.5 9 604.5 9 578.5 -12 568.5 -33 558.5 -33 570.5 -54 560.5Z");
+  }
+  72% {
+    d: path("M-50 368Q-50 337-22 350L186 446Q200 452 200 466L203 684.5C182 674.5 184 652.5 163 642.5 142 632.5 142 660.5 121 650.5 100 640.5 100 614.5 79 604.5 58 594.5 58 622.5 37 612.5 16 602.5 16 576.5 -5 566.5 -26 556.5 -26 568.5 -47 558.5Z");
+  }
+}
+
+@keyframes tea-cloth-right {
+  0%,
+  100% {
+    d: path("M-50 368Q-50 337-22 350L186 446Q200 452 200 466L200 686C179 676 181 654 160 644 139 634 139 662 118 652 97 642 97 616 76 606 55 596 55 624 34 614 13 604 13 578 -8 568 -29 558 -29 570 -50 560Z");
+  }
+  30% {
+    d: path("M-50 368Q-50 337-22 350L186 446Q200 452 200 466L191 682C170 672 172 650 151 640 130 630 130 658 109 648 88 638 88 612 67 602 46 592 46 620 25 610 4 600 4 574 -17 564 -38 554 -38 566 -59 556Z");
+  }
+  52% {
+    d: path("M-50 368Q-50 337-22 350L186 446Q200 452 200 466L204 686.5C183 676.5 185 654.5 164 644.5 143 634.5 143 662.5 122 652.5 101 642.5 101 616.5 80 606.5 59 596.5 59 624.5 38 614.5 17 604.5 17 578.5 -4 568.5 -25 558.5 -25 570.5 -46 560.5Z");
+  }
+  72% {
+    d: path("M-50 368Q-50 337-22 350L186 446Q200 452 200 466L197 684.5C176 674.5 178 652.5 157 642.5 136 632.5 136 660.5 115 650.5 94 640.5 94 614.5 73 604.5 52 594.5 52 622.5 31 612.5 10 602.5 10 576.5 -11 566.5 -32 556.5 -32 568.5 -53 558.5Z");
+  }
+}
+
+@keyframes tea-stars-left {
+  0%,
+  100% {
+    transform: translate(0px, 0px);
+  }
+  30% {
+    transform: translate(2.7px, -1.2px);
+  }
+  52% {
+    transform: translate(-1.2px, 0.1px);
+  }
+  72% {
+    transform: translate(0.9px, -0.4px);
+  }
+}
+
+@keyframes tea-stars-right {
+  0%,
+  100% {
+    transform: translate(0px, 0px);
+  }
+  30% {
+    transform: translate(-2.7px, -1.2px);
+  }
+  52% {
+    transform: translate(1.2px, 0.1px);
+  }
+  72% {
+    transform: translate(-0.9px, -0.4px);
+  }
+}
+
+/* A figure changed with its buttons (the Strategies page's risk monitor: SignedFigure): the old
+   number slides out and the new one in, upward as it rises and downward as it falls (--roll: where
+   the new one comes from, and where the old goes), settling with the slightest overshoot. */
+.figure-roll-in {
+  animation: figure-roll-in 320ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+}
+
+.figure-roll-out {
+  animation: figure-roll-out 240ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes figure-roll-in {
+  from {
+    transform: translateY(var(--roll));
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes figure-roll-out {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translateY(var(--roll));
+    opacity: 0;
+  }
+}
+
+/* The Strategies page's cards, switching between the layout and a kind (StrategyBuilder.tsx):
+   as pages switch, the view shown fades and softens away, then the next fades in out of the same
+   softness, rising a little (the page transitions' own keyframes). */
+.view-out {
+  animation: var(--fade) ease-in-out both page-out;
+}
+
+.view-in {
+  animation: var(--fade) cubic-bezier(0.2, 0.7, 0.2, 1) both page-in;
+}
+
+/* The indicator and target cards' marks, alive: the risk's jagged line and the trend's line drawn in,
+   the trend's arrowhead and the target's dot popping on, the target's rings opening out one after
+   the other; as the card appears, and again as it is pointed at. */
+.mark-draw {
+  stroke-dasharray: 1;
+  animation: mark-draw 800ms cubic-bezier(0.3, 0.7, 0.3, 1) 250ms both;
+}
+
+.group:hover .mark-draw,
+.mark-tile:hover .mark-draw {
+  animation-name: mark-draw-again;
+  animation-delay: 0ms;
+}
+
+@keyframes mark-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mark-draw-again {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.mark-pop,
+.mark-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.mark-pop {
+  animation: mark-pop 450ms cubic-bezier(0.3, 1.6, 0.5, 1) 750ms both;
+}
+
+.group:hover .mark-pop,
+.mark-tile:hover .mark-pop {
+  animation-name: mark-pop-again;
+  animation-delay: 420ms;
+}
+
+@keyframes mark-pop {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+}
+
+@keyframes mark-pop-again {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+}
+
+.mark-ring {
+  animation: mark-ring 600ms cubic-bezier(0.3, 1.4, 0.5, 1) calc(200ms + var(--i) * 140ms) both;
+}
+
+.group:hover .mark-ring,
+.mark-tile:hover .mark-ring {
+  animation-name: mark-ring-again;
+  animation-delay: calc(var(--i) * 140ms);
+}
+
+@keyframes mark-ring {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+
+@keyframes mark-ring-again {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
   }
 }
 
@@ -3425,6 +3654,23 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
 
   .strategy-tail,
   .tea-cat-bob,
+  .view-out,
+  .view-in,
+  .mark-draw,
+  .mark-pop,
+  .mark-ring,
+  .group:hover .mark-draw,
+  .mark-tile:hover .mark-draw,
+  .mark-tile:hover .mark-pop,
+  .mark-tile:hover .mark-ring,
+  .group:hover .mark-pop,
+  .group:hover .mark-ring,
+  .figure-roll-in,
+  .figure-roll-out,
+  .tea-cloth-left,
+  .tea-cloth-right,
+  .tea-stars-left,
+  .tea-stars-right,
   .strategy-swirl,
   .strategy-ripple {
     animation: none;
@@ -3549,7 +3795,8 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
 
 /* A dividend's coin (components/TestMarks.tsx DividendMark) turns over once when its row in the
    Sandbox's trade record is pointed at. */
-.group:hover .test-mark-coin {
+.group:hover .test-mark-coin,
+.mark-tile:hover .test-mark-coin {
   transform-origin: center;
   animation: test-mark-coin 700ms cubic-bezier(0.3, 1.4, 0.5, 1);
 }
