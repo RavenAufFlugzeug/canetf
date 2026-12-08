@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isPaletteName, paletteColor, PalettePicker } from "@/components/EtfBreakdown";
 import { DECK_BACKS, DEFAULT_BACK, type DeckBackName } from "@/lib/deckBack";
 import { DeckDesign, Suit } from "@/components/DeckBack";
@@ -13,6 +13,7 @@ import { LeaveCard } from "@/components/LeaveGuard";
 import { POPUP_OUT_MS } from "@/lib/popup";
 import { FADE_MS } from "@/lib/motion";
 import { NAICS_GROUPS } from "@/lib/naics";
+import { MIN_MONTHS, RISK_LEVELS as CSA_LEVELS, RISK_YEARS } from "@/lib/risk";
 import { KINDS as BADGE_KINDS } from "@/lib/kinds";
 import KindMark from "@/components/KindMark";
 import {
@@ -70,12 +71,22 @@ import {
   type CardKind,
   type DeckCard,
   type Target,
+  type BuyNeeds,
+  type KeyLine,
+  type LineGroup,
+  type Source,
+  TERMS,
+  canAvoid,
+  CSA_GROUPS,
+  csaOn,
+  keyLinesOf,
+  RISK_GROUPS,
   type Action,
   type Rule,
   type Saved,
   type Strategy,
 } from "@/lib/strategy";
-import { button, field, FOCUS_RING, SECTION_TITLE, LABEL as UI_LABEL, PANEL_TITLE, REMOVE_ARMED, REMOVE_BUTTON, CARD_COMPACT, TAG, TAG_SHAPE, CARD_SLOT } from "@/lib/ui";
+import { button, field, FOCUS_RING, SECTION_TITLE, LABEL as UI_LABEL, PANEL_TITLE, REMOVE_ARMED, REMOVE_BUTTON, CARD_COMPACT, TAG, TAG_SHAPE, CARD_SLOT, LINK_TEXT } from "@/lib/ui";
 
 // The Strategies page's builder (app/strategy/page.tsx). For now, only making decks and designing
 // them: each strategy is a deck, on the shelf at the top, the decks kept face down (DeckBack, in
@@ -121,7 +132,9 @@ const ruleName = (r: Rule, i: number) => r.name.trim() || `Card ${i + 1}`;
 const FIELD = field("sm");
 const LABEL = UI_LABEL;
 
-export default function StrategyBuilder() {
+// Signed out (`preview`): the ETF sample alone, to look through and try, but nothing is kept and
+// no other deck can be made.
+export default function StrategyBuilder({ preview = false }: { preview?: boolean }) {
   const [saved, setSaved] = useState<Saved>(starting);
   const [loaded, setLoaded] = useState(false);
   // Asking before a deck is thrown away.
@@ -162,9 +175,12 @@ export default function StrategyBuilder() {
   // (A risk monitor being made: its settings so far, from the defaults.)
   // (A named card being made: its name so far, from a fresh one.)
   const [draftName, setDraftName] = useState("");
+  // (A buy card being made: what it buys so far, from nothing asked.)
+  const [draftBuy, setDraftBuy] = useState<BuyNeeds>({});
   const startDraft = (kind: CardKind | "target") =>
     guard(() => {
       setDraftTarget(DEFAULT_TARGET);
+      setDraftBuy({});
       if (kind !== "target") setDraftName(freshName(deck?.cards ?? [], kind));
       setDraft(kind);
     });
@@ -210,6 +226,7 @@ export default function StrategyBuilder() {
   // The decks kept from before (or a draft from before there were decks, as the first deck),
   // then kept as they change. (Read once the page is up, as SandboxAliases reads its names.)
   useEffect(() => {
+    if (preview) return;
     const frame = requestAnimationFrame(() => {
       try {
         const stored = JSON.parse(localStorage.getItem(STORE) ?? "null") as Saved | null;
@@ -242,7 +259,7 @@ export default function StrategyBuilder() {
       setLoaded(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [preview]);
   useEffect(() => {
     if (!loaded) return;
     try {
@@ -283,6 +300,7 @@ export default function StrategyBuilder() {
       id: next++,
       kind: draft,
       ...(named(draft) ? { name: draftName.trim() } : {}),
+      ...(draft === "buy" ? { buy: draftBuy } : {}),
     };
     setDeck((d) => (canAdd(d.cards ?? [], draft) ? { ...d, cards: [...(d.cards ?? []), card] } : d));
     setDraft(null);
@@ -292,6 +310,8 @@ export default function StrategyBuilder() {
 
   const renameCard = (id: number, name: string) =>
     setDeck((d) => ({ ...d, cards: (d.cards ?? []).map((c) => (c.id === id ? { ...c, name } : c)) }));
+  const updateCard = (id: number, change: Partial<DeckCard>) =>
+    setDeck((d) => ({ ...d, cards: (d.cards ?? []).map((c) => (c.id === id ? { ...c, ...change } : c)) }));
   const removeCard = (id: number) => setDeck((d) => ({ ...d, cards: (d.cards ?? []).filter((c) => c.id !== id) }));
 
   const removeDeck = () => {
@@ -329,7 +349,7 @@ export default function StrategyBuilder() {
             <DeckPile key={d.id} deck={d} open={d.id === deck.id} onOpen={() => openDeck(d.id)} />
           ))}
           {/* Room for another. */}
-          <NewDeckTile label="New deck" onClick={() => addDeck(newDeck({ palette: "red" }))} />
+          {!preview && <NewDeckTile label="New deck" onClick={() => addDeck(newDeck({ palette: "red" }))} />}
         </div>
       </section>
 
@@ -550,7 +570,9 @@ export default function StrategyBuilder() {
                         name={
                           named(draft) ? <NameField value={draftName} onChange={setDraftName} problem={nameProblem(draftName, cards)} /> : null
                         }
-                      />
+                      >
+                        {draft === "buy" ? <BuyCardEditor needs={draftBuy} target={target} risk={risk} onOpenRisk={() => openView("risk")} onChange={setDraftBuy} /> : null}
+                      </DraftEditor>
                     ) : indicatorId !== null ? (
                       view === "risk" ? (
                         <RiskMonitorEditor
@@ -584,7 +606,17 @@ export default function StrategyBuilder() {
                             onRename={(name) => renameCard(editing.id, name)}
                           />
                         )}
-                        <p className="mt-3 text-sm text-slate-500">What this card does is coming soon.</p>
+                        {view === "buy" ? (
+                          <BuyCardEditor
+                            needs={editing.buy ?? {}}
+                            target={target}
+                            risk={risk}
+                            onOpenRisk={() => openView("risk")}
+                            onChange={(buy) => updateCard(editing.id, { buy })}
+                          />
+                        ) : (
+                          <p className="mt-3 text-sm text-slate-500">What this card does is coming soon.</p>
+                        )}
                         <DiscardCardButton onDiscard={() => setDiscarding({ id: editing.id, name: cardName(editing) })} />
                       </section>
                     ) : viewCards.length ? (
@@ -834,7 +866,7 @@ function DraftEditor({
       </p>
       {name && <div className="mt-4">{name}</div>}
       <div className="mt-4">
-        {children ?? (
+        {children || (
           <p className="rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
             Conditions are coming soon.
           </p>
@@ -1413,6 +1445,530 @@ function RiskMonitorEditor({
       </div>
     </section>
   );
+}
+
+// A buy card's editor: what it buys from (the target card's range), then its key lines in a
+// table, first valued most; then, under a switch (off at first, and only for a target of ETFs), the
+// CSA's ratings in a table of their own. See BuyNeeds (lib/strategy.ts).
+const LEVEL_NAME = ["Low", "Medium", "High"];
+const LEVEL_MEANS = ["Stable every term", "Fluctuated one term", "Fluctuated 2+ terms"];
+function lineName(l: KeyLine) {
+  if (l.group === "csa") return `${CSA_LEVELS[l.level].name} risk (CSA rating)`;
+  return `${LEVEL_NAME[l.level]} risk (${l.group})`;
+}
+function lineMeans(l: KeyLine) {
+  if (l.group !== "csa") return LEVEL_MEANS[l.level];
+  const from = l.level ? CSA_LEVELS[l.level - 1].upTo : null;
+  const to = CSA_LEVELS[l.level].upTo;
+  return from === null ? `Volatility under ${to}%` : to === null ? `Volatility ${from}% or more` : `Volatility ${from}\u2013${to}%`;
+}
+// A key line's mark: what it reads (the price, a price tag; the dividend, a present; the CSA's rating, a
+// shield), in a round badge in a soft colour for its risk, green for low through amber to rose for
+// high (the CSA's five on the same scale); grey once avoided.
+const RISK_TONES = [
+  "bg-emerald-50 text-emerald-600 ring-emerald-200",
+  "bg-lime-50 text-lime-700 ring-lime-200",
+  "bg-amber-50 text-amber-600 ring-amber-200",
+  "bg-orange-50 text-orange-600 ring-orange-200",
+  "bg-rose-50 text-rose-500 ring-rose-200",
+];
+const toneOf = (l: KeyLine) => (l.group === "csa" ? l.level : l.level * 2);
+function KeyLineMark({ line, avoided = false, className = "size-7" }: { line: KeyLine; avoided?: boolean; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={`grid shrink-0 place-items-center rounded-full ring-1 ring-inset transition-colors duration-300 ${className} ${
+        avoided ? "bg-slate-50 text-slate-300 ring-slate-200" : RISK_TONES[toneOf(line)]
+      }`}
+    >
+      <svg viewBox="0 0 16 16" className="size-[55%]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        {line.group === "price" ? (
+          <>
+            <path d="M2.25 8.4V3.25a1 1 0 0 1 1-1H8.4l5.35 5.35a1 1 0 0 1 0 1.4l-4.75 4.75a1 1 0 0 1-1.4 0Z" />
+            <circle cx="5.4" cy="5.4" r="1.1" fill="currentColor" stroke="none" />
+          </>
+        ) : line.group === "dividend" ? (
+          // (A present: a box with its lid and ribbon, a bow on top.)
+          <>
+            <rect x="2.5" y="5.5" width="11" height="3" rx="0.6" />
+            <path d="M3.5 8.5v4.25a.75.75 0 0 0 .75.75h7.5a.75.75 0 0 0 .75-.75V8.5M8 5.5v8" />
+            <path d="M8 5.5C7.2 3.6 5.9 2.6 4.9 3.1c-.9.45-.5 2.1 3.1 2.4ZM8 5.5c.8-1.9 2.1-2.9 3.1-2.4.9.45.5 2.1-3.1 2.4Z" strokeWidth="1.3" />
+          </>
+        ) : (
+          <>
+            <path d="M8 1.75 13.25 3.6v4c0 3.2-2.2 5.55-5.25 6.65C4.95 13.15 2.75 10.8 2.75 7.6v-4Z" />
+            <path d="m5.6 8 1.7 1.7 3.1-3.3" />
+          </>
+        )}
+      </svg>
+    </span>
+  );
+}
+function BuyCardEditor({
+  needs,
+  target,
+  risk,
+  onOpenRisk,
+  onChange,
+}: {
+  needs: BuyNeeds;
+  target: Target | undefined;
+  risk: RiskMonitor; // the deck's risk monitor, its terms explained in the pop-ups
+  onOpenRisk: () => void; // (opening the risk monitor card, where they are set)
+  onChange: (needs: BuyNeeds) => void;
+}) {
+  // The line explained in a pop-up (none: no pop-up).
+  const [about, setAbout] = useState<KeyLine | null>(null);
+  const etfTarget = target?.kind === "etfs";
+  const csa = csaOn(needs, target);
+  return (
+    <section aria-label="Buy card" className="mt-5 max-w-3xl">
+      {about && <KeyLineNotes line={about} risk={risk} target={target} onOpenRisk={onOpenRisk} onClose={() => setAbout(null)} />}
+      <p className={LABEL}>Buys from</p>
+      <p className="mt-1 text-sm font-semibold text-slate-900">{target ? targetText(target) : "Any stock or ETF"}</p>
+
+      <p className={`mt-6 ${PANEL_TITLE}`}>Key lines</p>
+      <KeyLineTable needs={needs} groups={RISK_GROUPS} onChange={onChange} onAbout={setAbout} />
+
+      {/* The CSA's ratings: their own table, under a switch. */}
+      <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={csa}
+          disabled={!etfTarget}
+          onClick={() => onChange({ ...needs, csa: !csa })}
+          className={`group inline-flex items-center gap-2.5 rounded-full disabled:cursor-not-allowed ${FOCUS_RING}`}
+        >
+          <span
+            aria-hidden
+            className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-300 ${
+              csa ? "bg-slate-900" : "bg-slate-200"
+            } ${etfTarget ? "" : "opacity-50"}`}
+          >
+            <span
+              className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform duration-300 ${
+                csa ? "translate-x-4" : ""
+              }`}
+            />
+          </span>
+          <span className={`${PANEL_TITLE} ${etfTarget ? "" : "text-slate-400"}`}>CSA risk rating</span>
+        </button>
+        {!etfTarget && <span className="text-xs text-slate-400">ETF targets only</span>}
+      </div>
+      {csa && (
+        <div className="text-fade-in">
+          <KeyLineTable needs={needs} groups={CSA_GROUPS} onChange={onChange} onAbout={setAbout} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+// A table of key lines (those of `groups`), first valued most: each moved a place up or down by its
+// arrows, or dragged by its grip (the rows stay put while it is dragged, a line marking where it will
+// go; dropped, it moves there); each with a way to avoid it (never bought: greyed out, and sent to
+// the bottom) or take it back (to the bottom of those not avoided). The last of a group can't be
+// avoided. Rows glide to their new places (FLIP).
+function KeyLineTable({
+  needs,
+  groups,
+  onChange,
+  onAbout,
+}: {
+  needs: BuyNeeds;
+  groups: LineGroup[];
+  onChange: (needs: BuyNeeds) => void;
+  onAbout: (line: KeyLine) => void;
+}) {
+  const lines = keyLinesOf(needs, groups);
+  const active = lines.filter((l) => !l.avoided).map((l) => l.line.id);
+  const avoid = needs.avoid ?? [];
+  // (The card's order holds both tables' lines: this one's set, the other's kept.)
+  const others = (needs.order ?? []).filter((id) => !lines.some((l) => l.line.id === id));
+  const reorder = (mine: string[], change: Partial<BuyNeeds> = {}) =>
+    onChange({ ...needs, ...change, order: [...mine, ...others] });
+  const move = (id: string, to: number) => {
+    const rest = active.filter((x) => x !== id);
+    reorder([...rest.slice(0, to), id, ...rest.slice(to)]);
+  };
+  const toggleAvoid = (id: string) =>
+    avoid.includes(id)
+      ? reorder([...active, id], { avoid: avoid.filter((x) => x !== id) })
+      : reorder(
+          active.filter((x) => x !== id),
+          { avoid: [...avoid, id] },
+        );
+
+  const [dragging, setDragging] = useState<string | null>(null);
+  // Where a dragged row would go: before the row at this place among those not avoided (their
+  // count: after the last).
+  const [dropAt, setDropAt] = useState<number | null>(null);
+  const endDrag = () => {
+    setDragging(null);
+    setDropAt(null);
+  };
+  // Each row's place before the last change, to glide it from there to its new one.
+  const rows = useRef(new Map<string, HTMLLIElement>());
+  const tops = useRef(new Map<string, number>());
+  const key = lines.map((l) => `${l.line.id}${l.avoided ? "x" : ""}`).join(",");
+  useLayoutEffect(() => {
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    rows.current.forEach((el, id) => {
+      // (Where it is laid out, not where a glide still under way has it.)
+      el.getAnimations().forEach((a) => a.cancel());
+      const top = el.getBoundingClientRect().top;
+      const was = tops.current.get(id);
+      tops.current.set(id, top);
+      if (calm || was === undefined || was === top) return;
+      el.animate([{ transform: `translateY(${was - top}px)` }, { transform: "none" }], {
+        duration: 220,
+        easing: "cubic-bezier(0.2, 0, 0, 1)",
+      });
+    });
+  }, [key]);
+
+  const arrow = `grid size-6 place-items-center rounded text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30 ${FOCUS_RING}`;
+  return (
+    <div className="mt-2 rounded-xl border border-slate-200">
+      <div className="flex items-center gap-3 border-b border-slate-100 px-3 py-2 text-xs font-medium text-slate-500">
+        <span className="w-10" />
+        <span className="flex-1">Key line</span>
+        <span className="hidden w-40 sm:block">Means</span>
+        <span className="w-[8.5rem]" />
+      </div>
+      <ol className="divide-y divide-slate-100">
+        {lines.map(({ line, avoided }, i) => {
+          const name = lineName(line);
+          const locked = !avoided && !canAvoid(needs, line);
+          return (
+            <li
+              key={line.id}
+              ref={(el) => {
+                if (el) rows.current.set(line.id, el);
+                else rows.current.delete(line.id);
+              }}
+              draggable={!avoided}
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", line.id);
+                setDragging(line.id);
+              }}
+              onDragOver={(e) => {
+                if (!dragging || !active.includes(dragging)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                // Over an avoided row: after the last of the others. Else before or after this
+                // one, by which half the pointer is over.
+                const box = e.currentTarget.getBoundingClientRect();
+                const at = avoided ? active.length : e.clientY < box.top + box.height / 2 ? i : i + 1;
+                if (at !== dropAt) setDropAt(at);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragging && dropAt !== null) {
+                  const from = active.indexOf(dragging);
+                  const to = from < dropAt ? dropAt - 1 : dropAt;
+                  if (to !== from) move(dragging, to);
+                }
+                endDrag();
+              }}
+              onDragEnd={endDrag}
+              className={`relative flex items-center gap-3 px-3 py-2 transition-[background-color,opacity] duration-300 first:rounded-t-xl last:rounded-b-xl ${
+                avoided ? "bg-slate-50" : "bg-white"
+              } ${dragging === line.id ? "opacity-40" : ""}`}
+            >
+              {/* Where the row dragged would go: a line on this row's top edge, or on the last's bottom. */}
+              {dragging && !avoided && dropAt !== null && dropAt !== active.indexOf(dragging) && dropAt !== active.indexOf(dragging) + 1 && (dropAt === i || (dropAt === active.length && i === active.length - 1)) && (
+                <span
+                  aria-hidden
+                  className={`pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-slate-900 ${
+                    dropAt === i ? "-top-px" : "-bottom-px"
+                  }`}
+                />
+              )}
+              {/* Its grip (dragged), and its place. */}
+              <span className="flex w-10 items-center gap-1">
+                {avoided ? (
+                  <span className="w-5" />
+                ) : (
+                  <span aria-hidden className="grid h-6 w-5 cursor-grab place-items-center text-slate-300 hover:text-slate-600 active:cursor-grabbing">
+                    <svg viewBox="0 0 10 16" className="h-3.5 w-2.5" fill="currentColor">
+                      {[3, 8, 13].flatMap((y) => [<circle key={`a${y}`} cx="2.5" cy={y} r="1.3" />, <circle key={`b${y}`} cx="7.5" cy={y} r="1.3" />])}
+                    </svg>
+                  </span>
+                )}
+                <span className="w-4 text-right text-xs tabular-nums text-slate-500">{avoided ? "" : i + 1}</span>
+              </span>
+              <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                <KeyLineMark line={line} avoided={avoided} />
+                <button
+                  type="button"
+                  onClick={() => onAbout(line)}
+                  className={`rounded-sm text-left text-sm font-semibold transition-colors duration-300 ${FOCUS_RING} ${
+                    avoided
+                      ? "text-slate-400 line-through decoration-slate-300"
+                      : "text-slate-900 underline decoration-transparent decoration-dotted underline-offset-4 hover:decoration-slate-400"
+                  }`}
+                >
+                  {name}
+                </button>
+              </span>
+              <span className={`hidden w-40 text-xs sm:block ${avoided ? "text-slate-300" : "text-slate-500"}`}>{lineMeans(line)}</span>
+              {/* A place up, a place down; then avoiding it. */}
+              <span className="flex w-[8.5rem] items-center justify-end gap-0.5">
+                {!avoided && (
+                  <>
+                    <button type="button" aria-label={`Move ${name} up`} disabled={i === 0} onClick={() => move(line.id, i - 1)} className={arrow}>
+                      <svg aria-hidden viewBox="0 0 12 12" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M2.5 7.5 6 4l3.5 3.5" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Move ${name} down`}
+                      disabled={i === active.length - 1}
+                      onClick={() => move(line.id, i + 1)}
+                      className={arrow}
+                    >
+                      <svg aria-hidden viewBox="0 0 12 12" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M2.5 4.5 6 8l3.5-3.5" />
+                      </svg>
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  aria-pressed={avoided}
+                  disabled={locked}
+                  title={locked ? "At least one of this group must stay" : undefined}
+                  onClick={() => toggleAvoid(line.id)}
+                  className={`ml-1 ${REMOVE_BUTTON} text-xs ${avoided ? REMOVE_ARMED : ""} ${locked ? "opacity-40" : ""}`}
+                >
+                  {avoided ? "Avoided" : "Avoid"}
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+// A key line explained, in a pop-up: what it is, how it is worked out, and what its place and
+// avoiding it do.
+function KeyLineNotes({
+  line,
+  risk,
+  target,
+  onOpenRisk,
+  onClose,
+}: {
+  line: KeyLine;
+  risk: RiskMonitor;
+  target: Target | undefined;
+  onOpenRisk: () => void;
+  onClose: () => void;
+}) {
+  const [leaving, setLeaving] = useState(false);
+  const ok = useRef<HTMLButtonElement>(null);
+  // (Closed, then, if asked, on to the risk monitor card.)
+  const close = (then?: () => void) => {
+    if (leaving) return;
+    setLeaving(true);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(
+      () => {
+        onClose();
+        then?.();
+      },
+      calm ? 0 : POPUP_OUT_MS,
+    );
+  };
+  const b = (text: string) => <span className="font-semibold text-slate-900">{text}</span>;
+  const name = lineName(line);
+  const level = LEVEL_NAME[line.level]?.toLowerCase();
+  return (
+    <Popup label={name} leaving={leaving} onClose={() => close()} initialFocus={ok} className="w-full max-w-lg p-6">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {line.group === "csa" ? "CSA rating · ETFs only" : `From the risk monitor · ${line.group}`}
+      </p>
+      <div className="mt-2 flex items-center gap-3">
+        <KeyLineMark line={line} className="size-9" />
+        <p className={SECTION_TITLE}>{name}</p>
+      </div>
+      <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-600">
+        {line.group === "csa" ? (
+          <>
+            <p>
+              {b(`ETFs rated ${CSA_LEVELS[line.level].name.toLowerCase()} risk: ${lineMeans(line).toLowerCase()} a year.`)}{" "}
+              This is the risk rating fund companies print in every ETF&apos;s ETF Facts, set by the Canadian
+              Securities Administrators&apos; method (National Instrument 81-102, Appendix F).
+            </p>
+            <p>
+              {b("How it is worked out.")}{" "}The standard deviation of up to {RISK_YEARS} years of monthly returns,
+              annualized, then placed in one of five bands: under 6%, 6–11%, 11–16%, 16–20%, and 20% or more. The same
+              rating the Search page shows.
+            </p>
+            <p>
+              {b("Where ours differs.")}{" "}A fund with under {RISK_YEARS} years of history is rated on what it has (at
+              least {MIN_MONTHS / 12} years); the official method fills the gap with a reference index. Returns are price
+              returns, without distributions. A fund too new to rate, or a stock, isn&apos;t on any CSA line.
+            </p>
+            <p>
+              {b("Only while switched on.")}{" "}The CSA table counts only while it is on, and only for an ETF target. It
+              ranks after the key lines above it.
+            </p>
+          </>
+        ) : (
+          <>
+            <p>
+              {b(`A ${level}-risk ${line.group}: ${LEVEL_MEANS[line.level].toLowerCase()}.`)}{" "}
+              Read from this deck&apos;s risk monitor, which looks at the {line.group} over three terms, short,
+              medium and long, and reports for each whether it stayed stable or fluctuated.
+            </p>
+            <p>
+              {b("How it is worked out.")}{" "}Count the terms it fluctuated over: none is {b("low")}, one is {b("medium")},
+              two or three is {b("high")}.
+            </p>
+            <TermsNow source={line.group} risk={risk} target={target} onOpenRisk={() => close(onOpenRisk)} />
+            {line.group === "dividend" && <p>A stock or ETF that pays no dividend isn&apos;t on any dividend line.</p>}
+          </>
+        )}
+        <p>
+          {b("Its place in the list.")}{" "}Lines higher up count for more: among what this card could buy, one on a higher
+          line is bought first.
+        </p>
+        <p>
+          {b("Avoided.")}{" "}Nothing on an avoided line is ever bought.
+        </p>
+      </div>
+      <div className="mt-5 flex justify-end">
+        <button ref={ok} type="button" onClick={() => close()} className={button("primary")}>
+          Got it
+        </button>
+      </div>
+    </Popup>
+  );
+}
+
+// The three terms as the deck's risk monitor has them now, in a small table: what each looks at, and
+// when it counts as stable. The price's: how long each is, and the range it must stay in along the
+// way, from where the term began (for ETFs), or how much of the market's own swing it may swing (for
+// stocks); shown for whichever the target is (no target: both). The dividend's: which payments each
+// compares, and the change it must stay within.
+function TermsNow({
+  source,
+  risk,
+  target,
+  onOpenRisk,
+}: {
+  source: Source;
+  risk: RiskMonitor;
+  target: Target | undefined;
+  onOpenRisk: () => void;
+}) {
+  const pct = (n: number) => `${n > 0 ? "+" : "\u2212"}${Math.abs(n)}%`;
+  const etfs = target?.kind !== "companies";
+  const stocks = target?.kind !== "etfs";
+  const head = "px-2.5 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500";
+  const cell = "px-2.5 py-2 align-top text-xs";
+  return (
+    <div>
+      <p className="font-semibold text-slate-900">The terms, as set now</p>
+      <div className="mt-1.5 overflow-hidden rounded-lg border border-slate-200">
+        <table className="w-full">
+          <thead className="bg-slate-50">
+            <tr>
+              <th className={head}>Term</th>
+              <th className={head}>{source === "price" ? "Looks back" : "Compares"}</th>
+              {source === "price" ? (
+                <>
+                  {etfs && <th className={head}>Stable{stocks ? " (ETFs)" : ""}</th>}
+                  {stocks && <th className={head}>Stable{etfs ? " (stocks)" : ""}</th>}
+                </>
+              ) : (
+                <th className={head}>Stable</th>
+              )}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {TERMS.map((term) => {
+              const m = risk[source][term];
+              const f = figuresOf(m);
+              const range = `${pct(f.steady.down)} to ${pct(f.steady.up)}`;
+              return (
+                <tr key={term}>
+                  <th scope="row" className={`${cell} text-left font-semibold whitespace-nowrap text-slate-900`}>
+                    {TERM_LABEL[term].replace(" term", "")}
+                  </th>
+                  <td className={`${cell} text-slate-600`}>
+                    {source === "price" ? lengthText(term, m.days ?? TERM_DAYS[term].standard) : DIVIDEND_COMPARES[term]}
+                  </td>
+                  {source === "price" ? (
+                    <>
+                      {etfs && <td className={`${cell} whitespace-nowrap text-slate-600`}>{range}</td>}
+                      {stocks && (
+                        <td className={`${cell} text-slate-600`}>
+                          Within {(m.market ?? MARKET_LINE.standard).toFixed(1)}× the market&apos;s swing
+                        </td>
+                      )}
+                    </>
+                  ) : (
+                    <td className={`${cell} whitespace-nowrap text-slate-600`}>{range}</td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-1.5 text-xs text-slate-500">
+        {source === "price"
+          ? "Stable: along the way, from where the term began, it never went past that."
+          : "Stable: the change stayed within that."}
+      </p>
+      {/* Where these standards are set, and a way there. */}
+      <p className="mt-3">
+        {`${source === "price" ? "The lengths and ranges" : "The ranges"} are this deck\u2019s standards, and can be adjusted on its `}
+        <button type="button" onClick={onOpenRisk} className={`${LINK_TEXT} inline-flex items-center gap-1`}>
+          <RiskMark className="size-3.5" />
+          Risk monitor
+        </button>
+        .
+      </p>
+    </div>
+  );
+}
+// A price term's length in words: its trading days, and about how long that is (a preset's name, if
+// it is one).
+function lengthText(term: Term, days: number) {
+  const preset = TERM_PRESETS[term]?.find((p) => p.days === days)?.name;
+  const about =
+    preset ??
+    (days % 252 === 0
+      ? `${days / 252} ${days === 252 ? "year" : "years"}`
+      : days >= 30
+        ? `about ${Math.round(days / 21)} months`
+        : days >= 15
+          ? "about a month"
+          : `about ${Math.round(days / 5)} ${Math.round(days / 5) === 1 ? "week" : "weeks"}`);
+  return `${days.toLocaleString("en-CA")} trading days (${about})`;
+}
+// What a dividend's terms compare.
+const DIVIDEND_COMPARES: Record<Term, string> = {
+  short: "The latest payment against the one before",
+  medium: "The last 12 months' payments against the 12 before",
+  long: "The yearly growth over 5 years",
+};
+
+// What a target takes in, in words.
+function targetText(t: Target) {
+  if (t.kind === "etfs") return t.holding === "mixed" ? "Any ETF" : `ETFs that hold ${ETF_HOLDINGS[t.holding].toLowerCase()}`;
+  const sectors = SECTOR_KINDS.filter((k) => t.kinds.includes(k.kind)).map((k) => k.label);
+  const naics = t.sectors.length ? ` in ${t.sectors.length} NAICS ${t.sectors.length === 1 ? "group" : "groups"}` : "";
+  return `${sectors.length ? `${sectors.join(", ")} stocks` : "Any stock"}${naics}`;
 }
 
 // An answer's line, and a pair of answers that can't both hold, boxed together with a word on how.

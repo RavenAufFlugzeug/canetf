@@ -451,6 +451,7 @@ export default function SandboxTest({
   monthly = 0,
   setKey,
   choices,
+  signedIn,
 }: {
   picks: Pick[];
   days: number;
@@ -462,6 +463,8 @@ export default function SandboxTest({
   // choices it was made with, for trying again (a new set) or leaving (no set).
   setKey: string;
   choices: Choices;
+  // Signed out, only the ETF sample can be brought in.
+  signedIn: boolean;
 }) {
   const { change } = useSandboxSwap();
   // Whether the test is under way, for the set-up above to fold away (SetupArea); said as it
@@ -549,9 +552,9 @@ export default function SandboxTest({
   // it has counted the money come in), the day it last decided, and what it did then.
   const [decks, setDecks] = useState<Strategy[]>([]);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setDecks(loadDecks()));
+    const frame = requestAnimationFrame(() => setDecks(loadDecks(signedIn)));
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [signedIn]);
   const [strategyId, setStrategyId] = useState<number | null>(null);
   const [auto, setAuto] = useState(false);
   const [run, setRun] = useState<{ state: RunState; seen: number; paid: number } | null>(null);

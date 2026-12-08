@@ -41,6 +41,7 @@ import {
   SEEDS,
   TIMEFRAMES,
 } from "@/lib/sandbox";
+import { getCurrentUser } from "@/lib/session";
 import Page from "@/components/Page";
 import { CARD, LABEL, PAGE_TITLE, SECTION_TITLE } from "@/lib/ui";
 
@@ -104,6 +105,7 @@ export default async function SandboxPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const params = await searchParams;
+  const user = await getCurrentUser();
   const timeframe =
     TIMEFRAMES.find((t) => t.key === params.range) ?? TIMEFRAMES.find((t) => t.key === DEFAULT_RANGE)!;
   const amount = AMOUNTS.find((a) => String(a) === params.amount) ?? DEFAULT_AMOUNT;
@@ -459,6 +461,7 @@ export default async function SandboxPage({
                             monthly={monthly}
                             setKey={setKey}
                             choices={choices}
+                            signedIn={!!user}
                           />
                         </Swap>
                       </Step>

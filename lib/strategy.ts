@@ -4,6 +4,7 @@
 
 import type { PaletteName } from "@/components/EtfBreakdown";
 import { isDeckBack, oldDeckBack, type DeckBackName } from "@/lib/deckBack";
+import { RISK_LEVELS as CSA_LEVELS } from "@/lib/risk";
 
 export type Scope = "sector" | "etfs" | "single";
 export type Metric =
@@ -257,7 +258,94 @@ function monitorOf(kept: RiskMonitor | undefined): RiskMonitor {
 // A deck's two indicator cards, as cards (they are kept as settings, not among its cards).
 export const RISK_CARD_ID = -2;
 export const TREND_CARD_ID = -3;
-export type DeckCard = { id: number; kind: CardKind; name?: string };
+export type DeckCard = { id: number; kind: CardKind; name?: string; buy?: BuyNeeds };
+
+// A buy card: what it buys, out of the target's range, by what the deck's indicators report. So far,
+// by risk, in key lines: each risk level of the price and of the dividend (read from the risk
+// monitor, by how many of its three terms fluctuated: none, low; one, medium; two or three, high).
+// The lines are ranked, first valued most: among what it could buy, one on a higher line comes
+// first. A line can be avoided: then nothing on it is ever bought (avoided lines kept last). In
+// each group (price, dividend) at least one line is never avoided, so something is left.
+// Apart from them, and only once turned on (`csa`), for a target of ETFs: the CSA's five risk
+// ratings (lib/risk.ts, the rating in a fund's ETF Facts), ranked and avoided the same way, in a
+// table of their own, ranking after the lines above.
+export type Source = "price" | "dividend";
+export const SOURCES: Source[] = ["price", "dividend"];
+export type RiskLevel = "low" | "medium" | "high";
+export const RISK_LEVELS: RiskLevel[] = ["low", "medium", "high"];
+export type LineGroup = Source | "csa";
+export type KeyLine = { id: string; group: LineGroup; level: number };
+export const KEY_LINES: KeyLine[] = [
+  ...SOURCES.flatMap((group) => RISK_LEVELS.map((_, level) => ({ id: `${group}:${level}`, group, level }))),
+  ...CSA_LEVELS.map((_, level) => ({ id: `csa:${level}`, group: "csa" as const, level })),
+];
+export type BuyNeeds = { order?: string[]; avoid?: string[]; csa?: boolean };
+// The two tables' groups.
+export const RISK_GROUPS: LineGroup[] = ["price", "dividend"];
+export const CSA_GROUPS: LineGroup[] = ["csa"];
+// Whether the CSA's lines count: turned on, and the target is ETFs.
+export const csaOn = (needs: BuyNeeds | undefined, target: Target | undefined) =>
+  !!needs?.csa && target?.kind === "etfs";
+// A table's lines (those of these groups), in the card's order (any it has never ordered after, in
+// their own), the avoided last.
+export function keyLinesOf(needs: BuyNeeds | undefined, groups: LineGroup[]) {
+  const shown = KEY_LINES.filter((l) => groups.includes(l.group));
+  const rank = (l: KeyLine) => {
+    const i = needs?.order?.indexOf(l.id) ?? -1;
+    return i === -1 ? Infinity : i;
+  };
+  const avoided = (l: KeyLine) => !!needs?.avoid?.includes(l.id);
+  return shown
+    .map((line, i) => ({ line, i, avoided: avoided(line) }))
+    .sort((x, y) => +x.avoided - +y.avoided || rank(x.line) - rank(y.line) || x.i - y.i)
+    .map(({ line, avoided }) => ({ line, avoided }));
+}
+// Whether a line can be avoided: not the last of its group left.
+export const canAvoid = (needs: BuyNeeds | undefined, line: KeyLine) =>
+  KEY_LINES.some((l) => l.group === line.group && l.id !== line.id && !needs?.avoid?.includes(l.id));
+// What the risk monitor reports for one stock or ETF, over each term (null: not known, as a fund
+// without dividends).
+export type Reports = Record<Source, Record<Term, "stable" | "fluctuate" | null>>;
+export function riskLevelOf(reports: Reports, source: Source): RiskLevel | null {
+  const r = TERMS.map((t) => reports[source][t]);
+  if (r.some((x) => x === null)) return null;
+  const n = r.filter((x) => x === "fluctuate").length;
+  return n === 0 ? "low" : n === 1 ? "medium" : "high";
+}
+// Which of these a buy card would buy, best first: none on a line it avoids; the rest by the
+// highest line each is on, then its next, then its CSA line (ties kept in the order given). (`csa`:
+// an ETF's CSA rating, its index in lib/risk.ts's RISK_LEVELS; none for a stock, or a fund too new
+// to rate.)
+export function buyChoices<C extends { reports: Reports; csa?: number | null }>(
+  needs: BuyNeeds | undefined,
+  candidates: C[],
+  target: Target | undefined,
+) {
+  const etfs = csaOn(needs, target);
+  const lines = [...keyLinesOf(needs, RISK_GROUPS), ...(etfs ? keyLinesOf(needs, CSA_GROUPS) : [])];
+  const place = (id: string) => lines.findIndex((l) => l.line.id === id);
+  return candidates
+    .map((c, i) => {
+      const ids = [
+        ...SOURCES.map((s) => {
+          const level = riskLevelOf(c.reports, s);
+          return level ? `${s}:${RISK_LEVELS.indexOf(level)}` : null;
+        }),
+        etfs && typeof c.csa === "number" ? `csa:${c.csa}` : null,
+      ].filter((id) => id !== null);
+      if (ids.some((id) => needs?.avoid?.includes(id))) return null;
+      return { candidate: c, ranks: ids.map(place).sort((x, y) => x - y), i };
+    })
+    .filter((x) => x !== null)
+    .sort((a, b) => {
+      for (let k = 0; k < Math.max(a.ranks.length, b.ranks.length); k++) {
+        const d = (a.ranks[k] ?? Infinity) - (b.ranks[k] ?? Infinity);
+        if (d) return d;
+      }
+      return a.i - b.i;
+    })
+    .map(({ candidate }) => candidate);
+}
 // What a card of each kind is called, in a default name ("New buy card", "New risk monitor").
 const NOUN: Record<CardKind, string> = {
   starting: "starting card",
@@ -637,8 +725,9 @@ export function markSample() {
   } catch {}
 }
 
-// The decks kept in this browser (the ETF sample, at least).
-export function loadDecks(): Strategy[] {
+// The decks kept in this browser (the ETF sample, at least). Signed out: the ETF sample alone.
+export function loadDecks(signedIn = true): Strategy[] {
+  if (!signedIn) return [etfSample()];
   try {
     const kept = JSON.parse(localStorage.getItem(STORE) ?? "null") as Saved | null;
     return withSample((kept?.decks ?? []).map(withBack));
