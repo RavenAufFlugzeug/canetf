@@ -12,6 +12,8 @@ export type SlideOption<V extends string> = {
   // An option that is a link (the Sandbox's choice chips): clicking it plainly calls
   // onChange, while a link opened elsewhere (a new tab, say) is left to the browser.
   href?: string;
+  // One that can't be chosen (taken, say): greyed out, and not clickable.
+  disabled?: boolean;
 };
 
 // The site's one switch between a few options, in the look of the Search page's Ticker / Name
@@ -68,7 +70,13 @@ export default function SlideTabs<V extends string>({
           // Each option 28px tall in the track's padding: the switch a control's height
           // (CONTROL_HEIGHT), 32px (xs) or 36px (sm), so it lines up with buttons and fields.
           xs ? "h-7 px-2.5" : "h-7 px-4"
-        } ${on ? `text-slate-900 ${placed ? "" : "bg-white shadow-sm"}` : "text-slate-500 hover:text-slate-700"}`;
+        } ${
+          on
+            ? `text-slate-900 ${placed ? "" : "bg-white shadow-sm"}`
+            : o.disabled
+              ? "cursor-not-allowed text-slate-300"
+              : "text-slate-500 hover:text-slate-700"
+        }`;
         const inner = (
           <>
             {o.label}
@@ -101,6 +109,7 @@ export default function SlideTabs<V extends string>({
             data-on={on}
             aria-checked={on}
             aria-label={o.ariaLabel}
+            disabled={o.disabled}
             onClick={() => {
               if (!on) onChange(o.value);
             }}

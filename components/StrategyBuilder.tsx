@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { isPaletteName, paletteColor, PalettePicker } from "@/components/EtfBreakdown";
 import { DECK_BACKS, DEFAULT_BACK, type DeckBackName } from "@/lib/deckBack";
 import { DeckDesign, Suit } from "@/components/DeckBack";
@@ -78,7 +79,27 @@ import {
   TERMS,
   canAvoid,
   CSA_GROUPS,
-  csaOn,
+  TREND_SOURCE,
+  isTrendGroup,
+  trendTermOf,
+  trendDirOf,
+  withTrendPreset,
+  trendPresetOf,
+  withStableDividend,
+  isStableDividend,
+  type TrendPreset,
+  BUY_SECTIONS,
+  sectionOf,
+  freeSections,
+  PORTFOLIO_PLANS,
+  HOLD_RANGE,
+  planOf,
+  holdOf,
+  SLICE_RANGE,
+  slicesOf,
+  portionsOf,
+  type PortfolioPlan,
+  type BuySection,
   keyLinesOf,
   RISK_GROUPS,
   type Action,
@@ -180,11 +201,12 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
   const startDraft = (kind: CardKind | "target") =>
     guard(() => {
       setDraftTarget(DEFAULT_TARGET);
-      setDraftBuy({});
+      setDraftBuy(kind === "buy" ? { section: freeSections(deck?.cards ?? [])[0] } : {});
       if (kind !== "target") setDraftName(freshName(deck?.cards ?? [], kind));
       setDraft(kind);
     });
-  const [asking, setAsking] = useState<{ go: () => void } | null>(null);
+  // (`message`: its own words, where nothing is lost: leaving a kept card, which keeps its changes.)
+  const [asking, setAsking] = useState<{ go: () => void; message?: string } | null>(null);
   const [askLeaving, setAskLeaving] = useState(false);
   const guard = (go: () => void) => (draft ? setAsking({ go }) : go());
   const answer = (leave: boolean) => {
@@ -207,14 +229,14 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
   // Switching between the layout and a kind, as pages switch: the view shown fades and softens away
   // (.view-out), then the next fades in out of the same softness, rising a little (.view-in).
   const [viewLeaving, setViewLeaving] = useState(false);
-  const switchView = (next: CardKind | "target" | null) => {
+  const switchView = (next: CardKind | "target" | null, pick: number | null = null) => {
     if (viewLeaving) return;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setViewLeaving(true);
     window.setTimeout(
       () => {
         setView(next);
-        setChosen(null);
+        setChosen(pick);
         setViewLeaving(false);
       },
       calm ? 0 : FADE_MS,
@@ -222,6 +244,12 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
   };
   const openView = (kind: CardKind | "target") => guard(() => switchView(kind));
   const closeView = () => guard(() => switchView(null));
+  // (The target card, from a buy card: opened chosen, to edit at once; with none yet, its kind's view to add one.)
+  // It always asks first, as the site's links do: a card being made won't be saved; a kept one is.
+  const openTarget = () => {
+    const go = () => switchView("target", deck?.target ? TARGET_ID : null);
+    setAsking(draft ? { go } : { go, message: "You're leaving this card for the target card." });
+  };
 
   // The decks kept from before (or a draft from before there were decks, as the first deck),
   // then kept as they change. (Read once the page is up, as SandboxAliases reads its names.)
@@ -296,6 +324,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
       return;
     }
     if (named(draft) && nameProblem(draftName, deck?.cards ?? [])) return;
+    if (draft === "buy" && !(draftBuy.section && freeSections(deck?.cards ?? []).includes(draftBuy.section))) return;
     const card: DeckCard = {
       id: next++,
       kind: draft,
@@ -305,7 +334,8 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
     setDeck((d) => (canAdd(d.cards ?? [], draft) ? { ...d, cards: [...(d.cards ?? []), card] } : d));
     setDraft(null);
     setChosen(card.id);
-    setSavedNote(cardName(card));
+    // (A buy card goes straight on to its section, to be set up: it is already kept.)
+    if (draft !== "buy") setSavedNote(cardName(card));
   };
 
   const renameCard = (id: number, name: string) =>
@@ -465,12 +495,30 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                               >
                                 {count ? (
                                   <CardStack count={count} color={color}>
-                                    <CardFace label={label} kind={kind} color={color} />
+                                    <CardFace
+                                      label={ofKind[0] ? cardName(ofKind[0]) : label}
+                                      kind={kind}
+                                      color={color}
+                                      rank={kind === "buy" ? "0" : undefined}
+                                      section={kind === "buy" && ofKind[0] ? sectionOf(ofKind[0].buy) : undefined}
+                                    />
                                   </CardStack>
                                 ) : (
                                   <MissingSlot kind={kind} />
                                 )}
                               </button>
+                              {/* Several of a kind: each one's name, in the order made (a buy card's
+                                  with its number). */}
+                              {ofKind.length > 1 && (
+                                <ol className="space-y-0.5 text-[11px] leading-tight text-slate-500" style={{ maxWidth: CARD_W + 10 }}>
+                                  {ofKind.map((c, i) => (
+                                    <li key={c.id} className="flex gap-1.5">
+                                      {kind === "buy" && <span className="tabular-nums font-semibold text-slate-400">{i}</span>}
+                                      <span className="min-w-0 truncate">{cardName(c)}</span>
+                                    </li>
+                                  ))}
+                                </ol>
+                              )}
                             </section>
                           );
                         })}
@@ -522,7 +570,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                       )
                     ) : (
                       <>
-                        {viewCards.map((c) => {
+                        {viewCards.map((c, i) => {
                           const label = cardName(c);
                           return (
                             <div key={c.id} className="relative">
@@ -532,7 +580,14 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                                 aria-pressed={!draft && c.id === editing?.id}
                                 className={`group block rounded-xl ${FOCUS_RING}`}
                               >
-                                <CardFace label={label} kind={view} color={color} on={!draft && c.id === editing?.id} />
+                                <CardFace
+                                  label={label}
+                                  kind={view}
+                                  color={color}
+                                  on={!draft && c.id === editing?.id}
+                                  rank={view === "buy" ? String(i) : undefined}
+                                  section={view === "buy" ? sectionOf(c.buy) : undefined}
+                                />
                               </button>
                             </div>
                           );
@@ -541,7 +596,10 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                             start one (where the kind allows another). */}
                         {draft === view ? (
                           <div className="rise-in">
-                            <CardFace label={named(view) ? draftName.trim() || "Unnamed" : cardName({ id: 0, kind: view })} kind={view} color={color} on tag="Initializing" faded />
+                            <CardFace label={named(view) ? draftName.trim() || "Unnamed" : cardName({ id: 0, kind: view })} kind={view} color={color} on tag="Initializing" faded
+                              rank={view === "buy" ? String(viewCards.length) : undefined}
+                              section={view === "buy" ? draftBuy.section : undefined}
+                            />
                           </div>
                         ) : (
                           canAdd(cards, view) && (
@@ -565,13 +623,27 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                       <DraftEditor
                         label={KINDS[draft].label}
                         onSave={saveDraft}
+                        saveLabel={draft === "buy" ? "Confirm and continue" : undefined}
                         onDiscard={() => setDraft(null)}
-                        problem={named(draft) ? nameProblem(draftName, cards) : null}
+                        problem={
+                          (named(draft) ? nameProblem(draftName, cards) : null) ??
+                          (draft === "buy" && !(draftBuy.section && freeSections(cards).includes(draftBuy.section))
+                            ? "No section chosen"
+                            : null)
+                        }
                         name={
                           named(draft) ? <NameField value={draftName} onChange={setDraftName} problem={nameProblem(draftName, cards)} /> : null
                         }
                       >
-                        {draft === "buy" ? <BuyCardEditor needs={draftBuy} target={target} risk={risk} onOpenRisk={() => openView("risk")} onChange={setDraftBuy} /> : null}
+                        {draft === "buy" ? (
+                          <SectionPicker
+                            value={draftBuy.section ?? null}
+                            made={Object.fromEntries(
+                              cards.filter((c) => c.kind === "buy").map((c) => [sectionOf(c.buy), cardName(c)]),
+                            )}
+                            onChange={(section) => setDraftBuy({ section })}
+                          />
+                        ) : null}
                       </DraftEditor>
                     ) : indicatorId !== null ? (
                       view === "risk" ? (
@@ -612,12 +684,24 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                             target={target}
                             risk={risk}
                             onOpenRisk={() => openView("risk")}
+                            onOpenTrend={() => openView("trend")}
+                            onOpenTarget={openTarget}
                             onChange={(buy) => updateCard(editing.id, { buy })}
                           />
                         ) : (
                           <p className="mt-3 text-sm text-slate-500">What this card does is coming soon.</p>
                         )}
-                        <DiscardCardButton onDiscard={() => setDiscarding({ id: editing.id, name: cardName(editing) })} />
+                        <DiscardCardButton
+                          onDiscard={() => setDiscarding({ id: editing.id, name: cardName(editing) })}
+                          onSave={
+                            view === "buy"
+                              ? () => {
+                                  setSavedNote(cardName(editing));
+                                  setChosen(null);
+                                }
+                              : undefined
+                          }
+                        />
                       </section>
                     ) : viewCards.length ? (
                       <p className="text-sm text-slate-500">Click a card above to edit it.</p>
@@ -630,7 +714,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                 </div>
               )}
             </DeckDesign>
-            {asking && <LeaveCard leaving={askLeaving} onDone={answer} message="This card won't be saved" />}
+            {asking && <LeaveCard leaving={askLeaving} onDone={answer} message={asking.message ?? "This card won't be saved"} />}
             {savedNote && <SavedCard name={savedNote} onClose={() => setSavedNote(null)} />}
             {discarding && (
               <LeaveCard
@@ -687,9 +771,15 @@ function CardFace({
   on = false,
   tag = "Editing",
   faded = false,
+  rank,
+  section,
 }: {
   label: string;
   kind: CardKind | "target";
+  // (Its corners' figure, where not its kind's: a buy card's number, from 0 in the order made.)
+  rank?: string;
+  // (A buy card's section: its mark and short name, under its name.)
+  section?: BuySection;
   color: string;
   on?: boolean;
   tag?: string;
@@ -703,7 +793,7 @@ function CardFace({
     >
       {/* Its figure, as a playing card's rank: the target's a placeholder 0 for now; the
           others', their kind's letter. */}
-      <span className="text-base font-bold tabular-nums text-slate-900">{kind === "target" ? "0" : CORNER[kind]}</span>
+      <span className="text-base font-bold tabular-nums text-slate-900">{rank ?? (kind === "target" ? "0" : CORNER[kind])}</span>
       <Suit color={color} />
     </span>
   );
@@ -735,10 +825,20 @@ function CardFace({
           {/* Its name: the kinds a deck can have several of have their own; the target card's is
               always "Range of Application"; the starting card has none (its tag says enough). */}
           {kind !== "starting" && (
-            <span className="line-clamp-2 w-full text-[10px] font-medium leading-tight text-slate-500">
+            <span className="w-full truncate text-[10px] font-medium leading-tight text-slate-500">
               {kind === "target" ? "Range of Application" : label}
             </span>
           )}
+          {section &&
+            (() => {
+              const Mark = SECTION_MARK[section];
+              return (
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-700">
+                  <Mark className="size-2.5" />
+                  {SECTION_SHORT[section]}
+                </span>
+              );
+            })()}
         </span>
       </span>
       {/* Being edited: tagged on its top edge. */}
@@ -796,9 +896,15 @@ function DesignPopup({
 }
 
 // Taking a kept card out of the deck, under its editor; the pop-up asks first.
-function DiscardCardButton({ onDiscard }: { onDiscard: () => void }) {
+// (`onSave`: Confirm and save, before it, done with the card: it is kept, and back to its kind's cards.)
+function DiscardCardButton({ onDiscard, onSave }: { onDiscard: () => void; onSave?: () => void }) {
   return (
-    <div className="mt-6 flex justify-end border-t border-slate-100 pt-4">
+    <div className={`mt-6 flex items-center border-t border-slate-100 pt-4 ${onSave ? "justify-between" : "justify-end"}`}>
+      {onSave && (
+        <button type="button" onClick={onSave} className={button("primary")}>
+          Confirm and save
+        </button>
+      )}
       <button type="button" onClick={onDiscard} className={REMOVE_BUTTON}>
         Discard card
       </button>
@@ -849,9 +955,11 @@ function DraftEditor({
   onDiscard,
   name,
   problem = null,
+  saveLabel = "Confirm and save",
   children,
 }: {
   label: string;
+  saveLabel?: string;
   onSave: () => void;
   onDiscard: () => void;
   name?: React.ReactNode;
@@ -874,7 +982,7 @@ function DraftEditor({
       </div>
       <div className="mt-5 flex flex-wrap gap-2">
         <button type="button" onClick={onSave} disabled={!!problem} className={button("primary")}>
-          Confirm and save
+          {saveLabel}
         </button>
         <button type="button" onClick={onDiscard} className={button("secondary")}>
           Discard
@@ -1044,7 +1152,7 @@ function KindStatus({
   );
 }
 
-// Each kind's letter in its card's corners (the target's: 0, for now), and its word on its tag.
+// Each kind's letter in its card's corners (the target's: 0, for now; a buy card's, its number instead), and its word on its tag.
 const CORNER: Record<CardKind, string> = { starting: "S", buy: "B", sell: "S", monthly: "M", risk: "R", trend: "T" };
 const KIND_WORD: Record<CardKind | "target", string> = {
   starting: "Start",
@@ -1452,11 +1560,16 @@ function RiskMonitorEditor({
 // CSA's ratings in a table of their own. See BuyNeeds (lib/strategy.ts).
 const LEVEL_NAME = ["Low", "Medium", "High"];
 const LEVEL_MEANS = ["Stable every term", "Fluctuated one term", "Fluctuated 2+ terms"];
+// (A trend line's.)
+const TREND_NAME = { rising: "Rising", steady: "Steady", falling: "Falling" } as const;
+const TREND_PAST = { rising: "Rose", steady: "Neither rose nor fell", falling: "Fell" } as const;
 function lineName(l: KeyLine) {
   if (l.group === "csa") return `${CSA_LEVELS[l.level].name} risk (CSA rating)`;
+  if (isTrendGroup(l.group)) return `${TREND_NAME[trendDirOf(l)]}, ${trendTermOf(l)} term (${TREND_SOURCE[l.group]})`;
   return `${LEVEL_NAME[l.level]} risk (${l.group})`;
 }
 function lineMeans(l: KeyLine) {
+  if (isTrendGroup(l.group)) return `${TREND_PAST[trendDirOf(l)]} over the ${trendTermOf(l)} term`;
   if (l.group !== "csa") return LEVEL_MEANS[l.level];
   const from = l.level ? CSA_LEVELS[l.level - 1].upTo : null;
   const to = CSA_LEVELS[l.level].upTo;
@@ -1472,7 +1585,7 @@ const RISK_TONES = [
   "bg-orange-50 text-orange-600 ring-orange-200",
   "bg-rose-50 text-rose-500 ring-rose-200",
 ];
-const toneOf = (l: KeyLine) => (l.group === "csa" ? l.level : l.level * 2);
+const toneOf = (l: KeyLine) => (l.group === "csa" ? l.level : isTrendGroup(l.group) ? (l.level % 3) * 2 : l.level * 2);
 function KeyLineMark({ line, avoided = false, className = "size-7" }: { line: KeyLine; avoided?: boolean; className?: string }) {
   return (
     <span
@@ -1482,12 +1595,12 @@ function KeyLineMark({ line, avoided = false, className = "size-7" }: { line: Ke
       }`}
     >
       <svg viewBox="0 0 16 16" className="size-[55%]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-        {line.group === "price" ? (
+        {line.group === "price" || line.group === "priceTrend" ? (
           <>
             <path d="M2.25 8.4V3.25a1 1 0 0 1 1-1H8.4l5.35 5.35a1 1 0 0 1 0 1.4l-4.75 4.75a1 1 0 0 1-1.4 0Z" />
             <circle cx="5.4" cy="5.4" r="1.1" fill="currentColor" stroke="none" />
           </>
-        ) : line.group === "dividend" ? (
+        ) : line.group === "dividend" || line.group === "dividendTrend" ? (
           // (A present: a box with its lid and ribbon, a bow on top.)
           <>
             <rect x="2.5" y="5.5" width="11" height="3" rx="0.6" />
@@ -1509,59 +1622,1118 @@ function BuyCardEditor({
   target,
   risk,
   onOpenRisk,
+  onOpenTrend,
+  onOpenTarget,
   onChange,
 }: {
   needs: BuyNeeds;
   target: Target | undefined;
   risk: RiskMonitor; // the deck's risk monitor, its terms explained in the pop-ups
   onOpenRisk: () => void; // (opening the risk monitor card, where they are set)
+  onOpenTrend: () => void; // (and the trend monitor's)
+  onOpenTarget: () => void; // (opening the target card, to edit what it buys from)
   onChange: (needs: BuyNeeds) => void;
 }) {
   // The line explained in a pop-up (none: no pop-up).
   const [about, setAbout] = useState<KeyLine | null>(null);
   const etfTarget = target?.kind === "etfs";
-  const csa = csaOn(needs, target);
+  const csa = !!needs.csa && etfTarget;
+  const section = sectionOf(needs);
   return (
     <section aria-label="Buy card" className="mt-5 max-w-3xl">
-      {about && <KeyLineNotes line={about} risk={risk} target={target} onOpenRisk={onOpenRisk} onClose={() => setAbout(null)} />}
+      {about && (
+        <KeyLineNotes line={about} risk={risk} target={target} onOpenRisk={onOpenRisk} onOpenTrend={onOpenTrend} onClose={() => setAbout(null)} />
+      )}
       <p className={LABEL}>Buys from</p>
-      <p className="mt-1 text-sm font-semibold text-slate-900">{target ? targetText(target) : "Any stock or ETF"}</p>
+      <TargetSummary target={target} onOpen={onOpenTarget} />
 
-      <p className={`mt-6 ${PANEL_TITLE}`}>Key lines</p>
-      <KeyLineTable needs={needs} groups={RISK_GROUPS} onChange={onChange} onAbout={setAbout} />
+      {/* What it is for: its section, chosen as it was made, for good. */}
+      <div className="mt-6 flex">
+        <SectionBadge section={section} />
+      </div>
 
-      {/* The CSA's ratings: their own table, under a switch. */}
-      <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <Fold open={section === "risk"}>
+        <div className="pt-6">
+          <p className={PANEL_TITLE}>{SECTION_NAME.risk}</p>
+          <p className={`mt-4 ${LABEL}`}>Key lines</p>
+          <KeyLineTable needs={needs} groups={RISK_GROUPS} onChange={onChange} onAbout={setAbout} />
+
+          {/* The CSA's ratings: their own table, under a switch. */}
+          <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Switch on={csa} disabled={!etfTarget} onChange={(on) => onChange({ ...needs, csa: on })} label="CSA risk rating" />
+            {!etfTarget && <span className="text-xs text-slate-400">ETF targets only</span>}
+          </div>
+          <Fold open={csa}>
+            <KeyLineTable needs={needs} groups={CSA_GROUPS} onChange={onChange} onAbout={setAbout} />
+          </Fold>
+        </div>
+      </Fold>
+
+      <Fold open={section === "trend"}>
+        <div className="pt-6">
+          <p className={PANEL_TITLE}>{SECTION_NAME.trend}</p>
+          <TrendPresets needs={needs} tiles={["dip", "steady"]} onChange={onChange} />
+          <p className={`mt-6 ${LABEL}`}>Price</p>
+          <KeyLineTable needs={needs} groups={["priceTrend"]} onChange={onChange} onAbout={setAbout} />
+          {/* The dividend's table: hidden, and counting for nothing, until switched on. */}
+          <div className="mt-6 flex">
+            <Switch on={!!needs.dividendTrend} onChange={(on) => onChange({ ...needs, dividendTrend: on })} label="Dividend" />
+          </div>
+          <Fold open={!!needs.dividendTrend}>
+            <TrendPresets needs={needs} tiles={["dividend"]} onChange={onChange} />
+            <KeyLineTable needs={needs} groups={["dividendTrend"]} onChange={onChange} onAbout={setAbout} />
+          </Fold>
+        </div>
+      </Fold>
+
+      <Fold open={section === "portfolio"}>
+        <div className="pt-6">
+          <p className={PANEL_TITLE}>{SECTION_NAME.portfolio}</p>
+          <PortfolioEditor needs={needs} onChange={onChange} />
+        </div>
+      </Fold>
+    </section>
+  );
+}
+
+// Content that folds open and shut (its height and fade together, over the page's fade time), clipped
+// only while it moves, so nothing in it is cut off once open.
+function Fold({ open, children }: { open: boolean; children: React.ReactNode }) {
+  const [clipped, setClipped] = useState(!open);
+  const [last, setLast] = useState(open);
+  if (open !== last) {
+    setLast(open);
+    setClipped(true);
+  }
+  return (
+    <div
+      className={`grid transition-[grid-template-rows,opacity] duration-500 ease-[cubic-bezier(0.65,0,0.35,1)] ${
+        open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+      }`}
+      aria-hidden={!open}
+      inert={!open}
+      onTransitionEnd={(e) => {
+        if (e.target === e.currentTarget && e.propertyName === "grid-template-rows" && open) setClipped(false);
+      }}
+    >
+      <div className={`min-h-0 ${clipped ? "overflow-hidden" : ""}`}>{children}</div>
+    </div>
+  );
+}
+
+// A buy card's sections, by name.
+const SECTION_NAME: Record<BuySection, string> = { risk: "Risk preference", trend: "Trend preference", portfolio: "Portfolio" };
+// (On a card's face, where there is less room.)
+const SECTION_SHORT: Record<BuySection, string> = { risk: "Risk", trend: "Trend", portfolio: "Portfolio" };
+// And by mark: the risk preference a shield (what it guards against); the portfolio a pie (how it is shared out).
+const SECTION_MARK: Record<BuySection, MarkComponent> = {
+  risk: ({ className = "" }) => (
+    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 1.75 13 3.5v4c0 3.2-2.1 5.6-5 6.75C5.1 13.1 3 10.7 3 7.5v-4Z" />
+      <path d="m5.75 8 1.6 1.6 2.9-3.1" />
+    </svg>
+  ),
+  trend: ({ className = "" }) => (
+    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 11.5 6 7.5l2.5 2.5L14 4.5" />
+      <path d="M10 4.5h4v4" />
+    </svg>
+  ),
+  portfolio: ({ className = "" }) => (
+    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M7 2.5a5.5 5.5 0 1 0 6.5 6.5H7Z" />
+      <path d="M9.5 1.5a5 5 0 0 1 5 5h-5Z" />
+    </svg>
+  ),
+};
+
+// A portfolio card's editor: its plan (two tiles, each its mark, name and what it evens out), then
+// how many it tries to hold, from 1 to 12 (a minus and a plus; the number rolls as it changes).
+const PLAN_INFO: Record<PortfolioPlan, { letter: string; name: string; about: string }> = {
+  value: { letter: "A", name: "Even value", about: "Buys whichever of the top holds the least value." },
+  shares: { letter: "B", name: "Even shares", about: "Buys whichever of the top holds the fewest shares." },
+  custom: { letter: "C", name: "Custom", about: "Cut the fund like a cake, and give each its share." },
+};
+function PlanMark({ plan, className = "" }: { plan: PortfolioPlan; className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      {plan === "custom" ? (
+        <>
+          {/* A slice of cake: its top, its side, a cherry. */}
+          <path d="M2 7.5 12.5 4.5 14 7.5Z" />
+          <path d="M2 7.5v5.5h12V7.5" />
+          <path d="M2 10.2h12" />
+          <circle cx="11.5" cy="2.6" r="1.1" />
+        </>
+      ) : plan === "value" ? (
+        <>
+          {/* Three coin stacks of one height. */}
+          <path d="M2 13.5h12" />
+          {[3.5, 8, 12.5].map((x) => (
+            <g key={x}>
+              <ellipse cx={x} cy="5" rx="1.9" ry="0.9" />
+              <path d={`M${x - 1.9} 5v6.5M${x + 1.9} 5v6.5M${x - 1.9} 8.2c0 .5.85.9 1.9.9s1.9-.4 1.9-.9`} />
+            </g>
+          ))}
+        </>
+      ) : (
+        <>
+          {/* Three columns of three shares each. */}
+          {[3.5, 8, 12.5].flatMap((x) =>
+            [4, 8, 12].map((y) => <rect key={`${x}-${y}`} x={x - 1.6} y={y - 1.4} width="3.2" height="2.8" rx="0.7" />),
+          )}
+        </>
+      )}
+    </svg>
+  );
+}
+function PortfolioEditor({
+  needs,
+  onChange,
+}: {
+  needs: BuyNeeds;
+  onChange: (needs: BuyNeeds) => void;
+}) {
+  const plan = planOf(needs);
+  const hold = holdOf(needs);
+  // (Stocks or ETFs alike: holdings.)
+  const noun = "holdings";
+  return (
+    <div className="mt-4">
+      <p className={LABEL}>Plan</p>
+      <div role="radiogroup" aria-label="Plan" className="mt-2 grid max-w-3xl grid-cols-1 gap-2 sm:grid-cols-3">
+        {PORTFOLIO_PLANS.map((p) => {
+          const on = p === plan;
+          const info = PLAN_INFO[p];
+          return (
+            <button
+              key={p}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onChange({ ...needs, plan: p })}
+              className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${FOCUS_RING} ${
+                on ? "border-slate-900 bg-white shadow-md shadow-slate-900/10" : "border-slate-200 bg-slate-50 opacity-70 hover:border-slate-300 hover:opacity-100"
+              }`}
+            >
+              <span
+                className={`grid size-8 shrink-0 place-items-center rounded-lg transition-colors duration-300 ${
+                  on ? "bg-slate-900 text-white" : "bg-slate-200 text-slate-600"
+                }`}
+              >
+                <PlanMark plan={p} className="size-4" />
+              </span>
+              <span className="min-w-0 leading-tight">
+                <span className="block text-sm font-semibold text-slate-900">
+                  Plan {info.letter} · {info.name}
+                </span>
+                <span className="mt-0.5 block text-xs text-slate-500">{info.about}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* What any plan can and can't promise. */}
+      <p className="mt-3 flex max-w-3xl items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600">
+        <svg aria-hidden viewBox="0 0 16 16" className="mt-0.5 size-3.5 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+          <circle cx="8" cy="8" r="6.25" />
+          <path d="M8 7.25v4" />
+          <circle cx="8" cy="4.9" r="0.5" fill="currentColor" stroke="none" />
+        </svg>
+        <span>
+          Under every plan, the strategy does its best to match the split, but shares are bought whole, so their prices
+          may keep it from being exact. Where it can&apos;t be, the holding that best matches your preference is filled
+          first.
+        </span>
+      </p>
+
+      <p className={`mt-6 ${LABEL}`}>Hold the top</p>
+      <div className="mt-2 flex items-center gap-2.5">
+        <CountStepper value={hold} range={HOLD_RANGE} label={`How many ${noun} to hold`} onChange={(n) => onChange({ ...needs, hold: n })} after={noun} />
+      </div>
+
+      <Fold open={plan === "custom"}>
+        <CakeEditor needs={needs} noun={noun} onChange={onChange} />
+      </Fold>
+    </div>
+  );
+}
+
+// A count between two ends: a minus and a plus (its number rolls as it changes), the words after it,
+// then Min and Max, straight to either end.
+function CountStepper({
+  value,
+  range,
+  label,
+  after,
+  onChange,
+}: {
+  value: number;
+  range: { min: number; max: number };
+  label: string;
+  after?: string;
+  onChange: (n: number) => void;
+}) {
+  const go = (d: 1 | -1) => {
+    const next = value + d;
+    if (next >= range.min && next <= range.max) onChange(next);
+  };
+  return (
+    <>
+      <span role="group" aria-label={label} className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+        <button type="button" aria-label={`Fewer: ${label}`} onClick={() => go(-1)} disabled={value <= range.min} className={`${STEP_BUTTON} w-7`}>
+          <StepMark plus={false} />
+        </button>
+        <RollingValue value={value} text={(n) => String(n)} className="h-7 w-10 border-x border-slate-100 text-xs font-semibold text-slate-900" />
+        <button type="button" aria-label={`More: ${label}`} onClick={() => go(1)} disabled={value >= range.max} className={`${STEP_BUTTON} w-7`}>
+          <StepMark plus />
+        </button>
+      </span>
+      {after && <span className="text-sm text-slate-600">{after}</span>}
+      <span className="ml-2 inline-flex gap-1.5">
+        {(["min", "max"] as const).map((end) => (
+          <button
+            key={end}
+            type="button"
+            onClick={() => onChange(range[end])}
+            disabled={value === range[end]}
+            aria-label={`${label}: ${end === "min" ? "fewest" : "most"} (${range[end]})`}
+            className={`${button("secondary", "xs")} h-7! px-2.5! disabled:opacity-40`}
+          >
+            {end === "min" ? "Min" : "Max"}
+          </button>
+        ))}
+      </span>
+    </>
+  );
+}
+
+// The custom plan: the fund as a cake, seen from straight above (so no shadow), cut into its pieces (1 to 24); each of the
+// top holdings a plate, from the best placed, its pieces on it (a minus puts one back on the cake,
+// a plus takes one off it), its share of the fund under it. The pieces still on the cake are kept
+// as the reserve fund; those taken show as their outline.
+// The pie's colours: its baked top, the crust along each piece's edge, the cuts, and the filling
+// showing through each piece's vent.
+const CAKE = { top: "#c4843b", crust: "#8f511e", cut: "#fbe9d0", vent: "#5a2a0e" };
+// A piece of the pie (the `i`th of `n`, from the top, clockwise): its golden top, a thick wavy crust
+// along its outer edge, and its vent, a leaf turned a little, so together they make a pinwheel.
+function PiePiece({ cx, cy, r, i, n, className = "" }: { cx: number; cy: number; r: number; i: number; n: number; className?: string }) {
+  const mid = -90 + ((i + 0.5) * 360) / n;
+  const rad = (mid * Math.PI) / 180;
+  const chord = n === 1 ? r : 2 * 0.58 * r * Math.sin(Math.PI / n);
+  const len = Math.min(0.36 * r, chord * 1.15);
+  const w = len * 0.42;
+  const vx = cx + 0.56 * r * Math.cos(rad);
+  const vy = cy + 0.56 * r * Math.sin(rad);
+  // Its crust: a thick band along its outer edge, the edge itself wavy (rounded bumps, about 28 round
+  // the whole pie, at least one a piece).
+  const thick = r * 0.15;
+  const depth = r * 0.035;
+  const pt = (a: number, rr: number) => `${(cx + rr * Math.cos(a)).toFixed(2)} ${(cy + rr * Math.sin(a)).toFixed(2)}`;
+  const a0 = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+  const a1 = -Math.PI / 2 + ((i + 1) * 2 * Math.PI) / n;
+  const bumps = Math.max(1, Math.round(28 / n));
+  let wavy = "";
+  for (let k = 0; k < bumps; k++) {
+    const s0 = a0 + ((a1 - a0) * k) / bumps;
+    const s1 = a0 + ((a1 - a0) * (k + 1)) / bumps;
+    wavy += `Q${pt((s0 + s1) / 2, r + depth * 2)} ${pt(s1, r)}`;
+  }
+  const inner = r - thick;
+  const crust =
+    n === 1
+      ? `M${pt(a0, r)}${wavy}ZM${pt(a0, inner)}A${inner} ${inner} 0 1 0 ${pt(a0 + Math.PI, inner)}A${inner} ${inner} 0 1 0 ${pt(a0, inner)}Z`
+      : `M${pt(a0, inner)}L${pt(a0, r)}${wavy}L${pt(a1, inner)}A${inner} ${inner} 0 0 0 ${pt(a0, inner)}Z`;
+  return (
+    <g className={className}>
+      <path d={wedge(cx, cy, r, i, n)} fill={CAKE.top} stroke={CAKE.cut} strokeWidth={Math.max(1, r * 0.025)} strokeLinejoin="round" />
+      <path d={crust} fill={CAKE.crust} fillRule="evenodd" stroke={CAKE.cut} strokeWidth={Math.max(0.8, r * 0.02)} strokeLinejoin="round" />
+      <path
+        d={`M${-len / 2} 0Q0 ${-w} ${len / 2} 0Q0 ${w * 0.35} ${-len / 2} 0Z`}
+        transform={`translate(${vx.toFixed(2)} ${vy.toFixed(2)}) rotate(${(mid + 90 + 28).toFixed(1)})`}
+        fill={CAKE.vent}
+        opacity="0.85"
+      />
+    </g>
+  );
+}
+function wedge(cx: number, cy: number, r: number, i: number, n: number) {
+  if (n === 1) return `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+  const at = (k: number) => {
+    const a = -Math.PI / 2 + (k * 2 * Math.PI) / n;
+    return `${(cx + r * Math.cos(a)).toFixed(2)} ${(cy + r * Math.sin(a)).toFixed(2)}`;
+  };
+  return `M${cx} ${cy}L${at(i)}A${r} ${r} 0 0 1 ${at(i + 1)}Z`;
+}
+// What cutting the cake means, in a pop-up.
+function CakeNotes({ onClose }: { onClose: () => void }) {
+  const [leaving, setLeaving] = useState(false);
+  const ok = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    if (leaving) return;
+    setLeaving(true);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(onClose, calm ? 0 : POPUP_OUT_MS);
+  };
+  const b = (text: string) => <span className="font-semibold text-slate-900">{text}</span>;
+  return (
+    <Popup label="Cutting the cake" leaving={leaving} onClose={close} initialFocus={ok} className="w-full max-w-lg p-6">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Plan C · Custom</p>
+      <p className={`mt-1 ${SECTION_TITLE}`}>Cutting the cake</p>
+      <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-600">
+        <p>
+          {b("The cake is the account's whole value.")}{" "}Cutting it into pieces (1 to 24) sets how finely it can be
+          shared: 12 pieces, each a twelfth.
+        </p>
+        <p>
+          {b("Each plate is one holding,")}{" "}the first pick the one that best meets the risk preference, then the
+          next. The pieces on a plate are the share of the account it should hold: 4 of 12 pieces, a third.
+        </p>
+        <p>
+          {b("Pieces left on the cake are the reserve fund:")}{" "}kept in cash, never invested.
+        </p>
+        <p>
+          {b("Each round,")}{" "}the card buys the holding furthest below its share, worked out afresh, since selling may
+          have changed what is held. A plate with no pieces is never bought.
+        </p>
+        <p>Drag a piece between the cake and the plates, or use a plate&apos;s minus and plus.</p>
+      </div>
+      <div className="mt-5 flex justify-end">
+        <button ref={ok} type="button" onClick={close} className={button("primary")}>
+          Got it
+        </button>
+      </div>
+    </Popup>
+  );
+}
+
+// The cake's plate's rim: a ring of black four-pointed stars, small then big in turn, their sides curving in
+// and their lower point (towards the middle) the longest, after the Teegesellschaft back's ring of
+// black diamonds round its cup (the same near-black). Each size: [up, down, across].
+type StarSize = [number, number, number];
+function rimStars(c: number, r: number, count: number, big: StarSize, small: StarSize) {
+  return Array.from({ length: count }, (_, k) => {
+    const a = (k * 2 * Math.PI) / count - Math.PI / 2;
+    const [up, down, across] = k % 2 === 1 ? big : small;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    // (A point `u` out from the ring and `t` along it.)
+    const at = (u: number, t: number) => `${(c + (r + u) * cos - t * sin).toFixed(2)} ${(c + (r + u) * sin + t * cos).toFixed(2)}`;
+    const pinch = 0.16;
+    return (
+      `M${at(up, 0)}` +
+      `Q${at(up * pinch, across * pinch)} ${at(0, across)}` +
+      `Q${at(-down * pinch, across * pinch)} ${at(-down, 0)}` +
+      `Q${at(-down * pinch, -across * pinch)} ${at(0, -across)}` +
+      `Q${at(up * pinch, -across * pinch)} ${at(up, 0)}Z`
+    );
+  }).join("");
+}
+// (The cake's plate's, in its 200 units. The holdings' plates are plain.)
+const CAKE_PLATE_DIAMONDS = rimStars(100, 84.5, 12, [7, 12, 6.2], [4.2, 7.2, 3.7]);
+
+// Each pick's bookmark: a small tab sticking up from a plate's top edge, each
+// pick its own colour.
+const PICK_COLORS = [
+  "#f43f5e", "#f97316", "#facc15", "#84cc16", "#10b981", "#14b8a6",
+  "#0ea5e9", "#6366f1", "#8b5cf6", "#d946ef", "#b45309", "#64748b",
+];
+function PickRibbon({ i, className = "", style }: { i: number; className?: string; style?: React.CSSProperties }) {
+  return (
+    <span
+      aria-hidden
+      className={`absolute rounded-t-[3px] ${className}`}
+      style={{ ...style, backgroundColor: PICK_COLORS[i % PICK_COLORS.length] }}
+    />
+  );
+}
+
+// Where an open plate sits against its tile, by the way it pops out.
+type PopDir = { v: "up" | "down" | "mid"; h: "left" | "right" | "mid" };
+// (A tile's size, and an open plate's width: for folding one into the other.)
+const TILE = { w: 144, h: 80 };
+const POP_W = 176;
+// The open plate, folded into its tile: clipped to the tile's own box, where the tile sits in it.
+function foldedClip({ v, h }: PopDir) {
+  const dx = POP_W - TILE.w;
+  const [top, bottom] =
+    v === "down" ? ["0px", `calc(100% - ${TILE.h}px)`] : v === "up" ? [`calc(100% - ${TILE.h}px)`, "0px"] : [`calc(50% - ${TILE.h / 2}px)`, `calc(50% - ${TILE.h / 2}px)`];
+  const [left, right] = h === "left" ? [`${dx}px`, "0px"] : h === "right" ? ["0px", `${dx}px`] : [`${dx / 2}px`, `${dx / 2}px`];
+  return `inset(${top} ${right} ${bottom} ${left} round 12px)`;
+}
+// (Its bookmark, where the tile's is: 16px in from the tile's right.)
+const ribbonRight = ({ h }: PopDir) => (h === "left" ? 16 : h === "right" ? 16 + (POP_W - TILE.w) : 16 + (POP_W - TILE.w) / 2);
+const POP_PLACE = {
+  v: { up: "bottom-0 origin-bottom", down: "top-0 origin-top", mid: "top-1/2 -translate-y-1/2" },
+  h: { left: "right-0", right: "left-0", mid: "left-1/2 -translate-x-1/2" },
+} as const;
+
+// What each plate is called: its place among the top holdings.
+const PICK_NAMES = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth"];
+const pickName = (i: number) => `${PICK_NAMES[i] ?? `No. ${i + 1}`} pick`;
+// (Where a piece is dragged from or to: the cake, or a plate.)
+type CakeSpot = "cake" | number;
+function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; onChange: (needs: BuyNeeds) => void }) {
+  const slices = slicesOf(needs);
+  const portions = portionsOf(needs);
+  const taken = portions.reduce((a, b) => a + b, 0);
+  const left = slices - taken;
+  const pct = (p: number) => `${Math.round((p / slices) * 1000) / 10}%`;
+  // (What cutting the cake means, in a pop-up.)
+  const [notes, setNotes] = useState(false);
+  // Just cut again (into another number of pieces): its pieces ease in, in turn, for a moment.
+  const [cutSeen, setCutSeen] = useState(slices);
+  const [freshCut, setFreshCut] = useState(false);
+  if (slices !== cutSeen) {
+    setCutSeen(slices);
+    setFreshCut(true);
+  }
+  useEffect(() => {
+    if (!freshCut) return;
+    const t = window.setTimeout(() => setFreshCut(false), 800);
+    return () => window.clearTimeout(t);
+  }, [freshCut, slices]);
+  // The last piece put down (where, and a count, so each lands afresh), to settle into place.
+  const [landed, setLanded] = useState<{ spot: CakeSpot; n: number } | null>(null);
+  // One piece moved: off the cake or a plate, onto another (nothing, onto where it came from, or
+  // from where there is none).
+  const move = (from: CakeSpot, to: CakeSpot) => {
+    if (from === to) return;
+    if (from === "cake" ? left === 0 : portions[from] === 0) return;
+    onChange({
+      ...needs,
+      portions: portions.map((p, j) => p + (to === j ? 1 : 0) - (from === j ? 1 : 0)),
+    });
+    setLanded((l) => ({ spot: to, n: (l?.n ?? 0) + 1 }));
+  };
+
+  // A piece being dragged (where from), the pointer (the piece follows it, leaning the way it moves),
+  // and the spot under it. Let go, it flies on (`settle`): into the spot under it, shrinking to fit,
+  // then is put there; or, over none, back where it came from, fading.
+  const [dragFrom, setDragFrom] = useState<CakeSpot | null>(null);
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const [tilt, setTilt] = useState(0);
+  const [over, setOver] = useState<CakeSpot | null>(null);
+  const [settle, setSettle] = useState<{ to: CakeSpot | null; scale: number } | null>(null);
+  const moveRef = useRef(move);
+  useEffect(() => {
+    moveRef.current = move;
+  });
+  // Where a spot's picture is on the page: its middle, and how big a piece of it is (in px across).
+  const spotBox = (spot: CakeSpot) => {
+    const el = document.querySelector(`[data-drop="${spot}"]`);
+    const pic = el?.tagName.toLowerCase() === "svg" ? el : el?.querySelector("svg");
+    const r = pic?.getBoundingClientRect();
+    if (!r) return null;
+    // (A piece's radius in each picture's own units: 69 of 200, the cake's and the plates' alike.)
+    const radius = (69 / 200) * r.width;
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, radius };
+  };
+  const GHOST_RADIUS = (56 / 120) * 80; // the dragged piece's, in px
+  useEffect(() => {
+    if (dragFrom === null || settle) return;
+    let still = 0;
+    let lastX = pos.x;
+    const spotAt = (x: number, y: number): CakeSpot | null => {
+      const at = document.elementFromPoint(x, y)?.closest("[data-drop]")?.getAttribute("data-drop");
+      return at == null ? null : at === "cake" ? "cake" : Number(at);
+    };
+    const onMove = (e: PointerEvent) => {
+      setPos({ x: e.clientX, y: e.clientY });
+      setOver(spotAt(e.clientX, e.clientY));
+      setTilt(Math.max(-14, Math.min(14, (e.clientX - lastX) * 0.9)));
+      lastX = e.clientX;
+      window.clearTimeout(still);
+      still = window.setTimeout(() => setTilt(0), 140);
+    };
+    const finish = (to: CakeSpot | null) => {
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const goes = to !== null && to !== dragFrom;
+      const box = spotBox(goes ? to : dragFrom);
+      if (box) setPos({ x: box.x, y: box.y });
+      setTilt(0);
+      setOver(null);
+      setSettle({ to: goes ? to : null, scale: goes && box ? box.radius / GHOST_RADIUS : 0.6 });
+      window.setTimeout(
+        () => {
+          if (goes) moveRef.current(dragFrom, to);
+          setSettle(null);
+          setDragFrom(null);
+        },
+        calm ? 0 : 420,
+      );
+    };
+    const onUp = (e: PointerEvent) => finish(spotAt(e.clientX, e.clientY));
+    const onCancel = () => finish(null);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    return () => {
+      window.clearTimeout(still);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+    // (Set up once a drag starts; the pointer's place is read as it moves.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dragFrom, settle]);
+  const startDrag = (from: CakeSpot) => (e: React.PointerEvent) => {
+    if (e.button !== 0 || dragFrom !== null) return;
+    if (from === "cake" ? left === 0 : portions[from] === 0) return;
+    e.preventDefault();
+    setPos({ x: e.clientX, y: e.clientY });
+    setTilt(0);
+    setOver(from);
+    setDragFrom(from);
+  };
+  // The one plate shown whole: the one a piece is dragged over, while dragging; else the one pointed
+  // at (or tapped), else the one the keyboard is on. Never two.
+  const [pointed, setPointed] = useState<number | null>(null);
+  const [focused, setFocused] = useState<number | null>(null);
+  const openPlate = dragFrom !== null ? (typeof over === "number" ? over : null) : (pointed ?? focused);
+  // Which way the open plate pops out: away from the others, by where it sits among them (the top
+  // row up, the bottom row down, the left column left, the right column right; one row, down; in the
+  // middle, about itself).
+  const plates = useRef<HTMLUListElement>(null);
+  // (Each plate's, kept, so one folding away stays where it opened.)
+  const [popDirs, setPopDirs] = useState<Record<number, PopDir>>({});
+  const dirOf = (i: number): PopDir => popDirs[i] ?? { v: "down", h: "mid" };
+  // (The last one opened stays over the others while it folds away.)
+  const [lastOpen, setLastOpen] = useState<number | null>(null);
+  if (openPlate !== null && openPlate !== lastOpen) setLastOpen(openPlate);
+  useLayoutEffect(() => {
+    if (openPlate === null || !plates.current) return;
+    const tiles = [...plates.current.querySelectorAll<HTMLElement>(":scope > li")];
+    const box = (el: HTMLElement) => ({ top: el.offsetTop, left: el.offsetLeft });
+    const tops = [...new Set(tiles.map((t) => box(t).top))].sort((a, b) => a - b);
+    const lefts = [...new Set(tiles.map((t) => box(t).left))].sort((a, b) => a - b);
+    const me = tiles[openPlate];
+    if (!me) return;
+    const { top, left } = box(me);
+    const v = tops.length < 2 ? "down" : top === tops[0] ? "up" : top === tops[tops.length - 1] ? "down" : "mid";
+    const h = lefts.length < 2 ? "mid" : left === lefts[0] ? "left" : left === lefts[lefts.length - 1] ? "right" : "mid";
+    setPopDirs((d) => (d[openPlate]?.v === v && d[openPlate]?.h === h ? d : { ...d, [openPlate]: { v, h } }));
+  }, [openPlate, portions.length]);
+  // (One tapped open stays so until a tap elsewhere.)
+  useEffect(() => {
+    if (pointed === null) return;
+    const away = (e: PointerEvent) => {
+      if (e.pointerType === "touch" && !(e.target as Element | null)?.closest(`[data-drop="${pointed}"]`)) setPointed(null);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [pointed]);
+  const dropRing = (spot: CakeSpot) =>
+    dragFrom !== null && over === spot && over !== dragFrom ? "ring-2 ring-slate-900 ring-offset-2" : "";
+
+  return (
+    <div className="pt-6">
+      {notes && <CakeNotes onClose={() => setNotes(false)} />}
+      <div className="flex items-center gap-2">
+        <p className={LABEL}>Cut the cake</p>
+        <InfoButton text="What's this?" onClick={() => setNotes(true)} />
+      </div>
+      <div className="mt-2 flex items-center gap-2.5">
+        <CountStepper
+          value={slices}
+          range={SLICE_RANGE}
+          label="Pieces"
+          after="pieces"
+          onChange={(n) => onChange({ ...needs, slices: n, portions })}
+        />
+      </div>
+
+      <div className={`mt-5 flex flex-wrap items-start gap-8 ${dragFrom !== null ? "cursor-grabbing select-none" : ""}`}>
+        {/* The cake: the whole fund. Its pieces left can be dragged onto a plate. */}
+        <figure className="flex flex-col items-center gap-2">
+          <svg
+            viewBox="0 0 200 200"
+            data-drop="cake"
+            className={`size-40 touch-none rounded-full transition-shadow duration-200 ${dropRing("cake")}`}
+            role="img"
+            aria-label={`The fund, cut into ${slices} pieces, ${left} kept as the reserve fund`}
+          >
+            {/* Its plate, as the holdings' plates are (its rim a ring of black diamonds), then the pieces
+                still on it (the one being dragged lifted out). */}
+            <circle cx="100" cy="100" r="96" className="fill-white stroke-slate-200" strokeWidth="2" />
+            <path d={CAKE_PLATE_DIAMONDS} fill="#111214" className="pointer-events-none" />
+            <circle cx="100" cy="100" r="73" className="pointer-events-none fill-slate-50 stroke-slate-100" strokeWidth="2" />
+            {Array.from({ length: slices }, (_, i) => {
+              const lifted = dragFrom === "cake" && i === taken;
+              if (i < taken || lifted) {
+                return (
+                  <path
+                    key={`${slices}-${i}`}
+                    d={wedge(100, 100, 69, i, slices)}
+                    fill="transparent"
+                    stroke="#e7d3b4"
+                    strokeWidth="1"
+                    strokeDasharray="3 3"
+                    className="pointer-events-none"
+                  />
+                );
+              }
+              return (
+                <g
+                  key={`${slices}-${i}`}
+                  onPointerDown={startDrag("cake")}
+                  className={`${freshCut ? "piece-cut" : ""} ${dragFrom === null ? "cursor-grab" : ""}`}
+                  style={{ animationDelay: `${(i * 240) / slices}ms` }}
+                >
+                  <PiePiece
+                    key={landed?.spot === "cake" && i === taken ? `land-${landed.n}` : "still"}
+                    cx={100}
+                    cy={100}
+                    r={69}
+                    i={i}
+                    n={slices}
+                    className={landed?.spot === "cake" && i === taken ? "piece-land" : ""}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+          <figcaption className="text-xs text-slate-500">
+            <span className="font-semibold tabular-nums text-slate-900">{left}</span> left · reserve fund
+          </figcaption>
+        </figure>
+
+        {/* The plates: one for each holding, the best placed first. Their pieces can be dragged back
+            to the cake, or onto another plate. */}
+        <ul ref={plates} className="flex flex-1 flex-wrap content-start gap-3">
+          {portions.map((p, i) => {
+            const target = dragFrom !== null && over === i && dragFrom !== i;
+            const open = openPlate === i;
+            return (
+              <li
+                key={i}
+                data-drop={i}
+                tabIndex={0}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === "mouse" || e.pointerType === "pen") setPointed(i);
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType !== "touch") setPointed((x) => (x === i ? null : x));
+                }}
+                onPointerDown={(e) => {
+                  if (e.pointerType === "touch") setPointed(i);
+                }}
+                onFocus={(e) => {
+                  if (e.currentTarget.matches(":has(:focus-visible), :focus-visible")) setFocused(i);
+                }}
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused((x) => (x === i ? null : x));
+                }}
+                aria-label={`${pickName(i)}: ${p} of ${slices} pieces, ${pct(p)}`}
+                className={`plate-in relative h-20 w-36 rounded-xl ${FOCUS_RING} ${open ? "z-30" : lastOpen === i ? "z-20" : ""}`}
+                style={{ animationDelay: `${Math.min(i, 6) * 30}ms` }}
+              >
+                {/* At rest: its bookmark, its name and its share. */}
+                <div
+                  className={`relative flex size-full flex-col items-center justify-center rounded-xl border bg-white transition-[border-color,box-shadow] duration-300 ${
+                    target ? "border-slate-900 shadow-md" : "border-slate-200"
+                  }`}
+                >
+                  <PickRibbon i={i} className={`-top-2 right-4 h-2 w-5 transition-opacity duration-200 ${open ? "opacity-0" : "opacity-100"}`} />
+                  <span className="text-xs font-semibold text-slate-600">{pickName(i)}</span>
+                  <span className={`text-lg font-semibold tabular-nums ${p ? "text-slate-900" : "text-slate-300"}`}>{pct(p)}</span>
+                  <span className="text-[11px] tabular-nums text-slate-400">
+                    {p}/{slices}
+                  </span>
+                </div>
+                {/* Pointed at (or a piece dragged over it, or reached by the keyboard): the whole plate,
+                    over the others, its pieces to drag, and its minus and plus. It unfolds out of its tile
+                    (from the tile's own box, away from the others) and folds back into it; its shadow
+                    follows its shape. */}
+                <div
+                  aria-hidden={!open}
+                  className={`absolute z-20 w-44 ${POP_PLACE.v[dirOf(i).v]} ${POP_PLACE.h[dirOf(i).h]} ${
+                    open ? "visible" : "pointer-events-none invisible"
+                  }`}
+                  style={{
+                    filter: "drop-shadow(0 12px 18px rgb(15 23 42 / 0.14)) drop-shadow(0 2px 4px rgb(15 23 42 / 0.08))",
+                    transition: open ? "visibility 0s" : "visibility 0s linear 300ms",
+                  }}
+                >
+                  <PickRibbon i={i} className={`-top-2 h-2 w-5 transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} style={{ right: ribbonRight(dirOf(i)) }} />
+                  <div
+                    className={`flex flex-col items-center gap-1 rounded-xl border bg-white px-2 pt-2 pb-2.5 ${target ? "border-slate-900" : "border-slate-200"}`}
+                    style={{
+                      clipPath: open ? "inset(0px 0px 0px 0px round 12px)" : foldedClip(dirOf(i)),
+                      opacity: open ? 1 : 0,
+                      transition: open
+                        ? "clip-path 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease-out, border-color 300ms"
+                        : "clip-path 280ms cubic-bezier(0.4, 0, 0.2, 1), opacity 160ms ease-in 120ms, border-color 300ms",
+                    }}
+                  >
+                  <span className="text-xs font-semibold text-slate-700">{pickName(i)}</span>
+                  <svg
+                    viewBox="0 0 200 200"
+                    onPointerDown={startDrag(i)}
+                    className={`size-28 touch-none ${p && dragFrom === null ? "cursor-grab" : ""}`}
+                    role="img"
+                    aria-label={`${pickName(i)} of the ${noun}: ${p} of ${slices} pieces`}
+                  >
+                    {/* A plate as the cake's is: white, its rim a ring of black stars, its well a little greyer. */}
+                    <circle cx="100" cy="100" r="96" className="fill-white stroke-slate-200" strokeWidth="2" />
+                    <path d={CAKE_PLATE_DIAMONDS} fill="#111214" />
+                    <circle cx="100" cy="100" r="73" className="fill-slate-50 stroke-slate-100" strokeWidth="2" />
+                    {Array.from({ length: dragFrom === i ? p - 1 : p }, (_, k) => {
+                      const lands = landed?.spot === i && k === p - 1;
+                      return (
+                        <PiePiece
+                          key={`${slices}-${k}${lands ? `-land-${landed.n}` : ""}`}
+                          cx={100}
+                          cy={100}
+                          r={69}
+                          i={k}
+                          n={slices}
+                          className={lands ? "piece-land" : freshCut ? "piece-cut" : ""}
+                        />
+                      );
+                    })}
+                  </svg>
+                  <span className="text-xs tabular-nums text-slate-600">
+                    <span className="font-semibold text-slate-900">
+                      {p}/{slices}
+                    </span>{" "}
+                    · {pct(p)}
+                  </span>
+                  <span className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+                    <button
+                      type="button"
+                      aria-label={`Put a piece of the ${pickName(i).toLowerCase()} back`}
+                      onClick={() => move(i, "cake")}
+                      disabled={p === 0}
+                      className={`${STEP_BUTTON} w-8`}
+                    >
+                      <StepMark plus={false} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Give the ${pickName(i).toLowerCase()} a piece`}
+                      onClick={() => move("cake", i)}
+                      disabled={left === 0}
+                      className={`${STEP_BUTTON} w-8 border-l border-slate-100`}
+                    >
+                      <StepMark plus />
+                    </button>
+                  </span>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {/* The piece being dragged, under the pointer (on the page itself, so nothing round it moves
+          or clips it). */}
+      {dragFrom !== null &&
+        createPortal(
+          <div
+            aria-hidden
+            className="pointer-events-none fixed z-[100]"
+            style={{
+              left: pos.x,
+              top: pos.y,
+              transform: `translate(-50%, -50%) scale(${settle ? settle.scale : 1})`,
+              opacity: settle && settle.to === null ? 0 : 1,
+              transition: settle
+                ? "left 420ms cubic-bezier(0.22, 1, 0.36, 1), top 420ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease-in-out"
+                : "none",
+            }}
+          >
+            <div style={{ rotate: `${tilt}deg`, transition: "rotate 260ms cubic-bezier(0.22, 1, 0.36, 1)" }}>
+              <svg
+                viewBox="0 0 120 120"
+                className={`piece-pick size-20 transition-[filter] duration-500 ${settle ? "drop-shadow-sm" : "drop-shadow-xl"}`}
+              >
+                <g transform={`translate(0 ${slices === 1 ? 0 : 30}) rotate(${-180 / slices} 60 60)`}>
+                  <PiePiece cx={60} cy={60} r={slices === 1 ? 52 : 56} i={0} n={slices} />
+                </g>
+              </svg>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}
+
+// A switch, its words after it: on, dark with its knob to the right; off, light; unusable, faded.
+function Switch({ on, onChange, label, disabled = false }: { on: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={`group inline-flex items-center gap-2.5 rounded-full disabled:cursor-not-allowed ${FOCUS_RING}`}
+    >
+      <span
+        aria-hidden
+        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-300 ${on ? "bg-slate-900" : "bg-slate-200"} ${
+          disabled ? "opacity-50" : ""
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform duration-300 ${on ? "translate-x-4" : ""}`}
+        />
+      </span>
+      <span className={`${PANEL_TITLE} ${disabled ? "text-slate-400" : ""}`}>{label}</span>
+    </button>
+  );
+}
+
+// A trend preference card's presets, for its price table: each a tile (its mark, its name, and what
+// it puts first and avoids); picking one sets the table so, still to change by hand. Lit while the
+// table is as it set it.
+type PresetTile = TrendPreset | "dividend";
+const TREND_PRESET_INFO: Record<PresetTile, { name: string; first?: string; avoid: string }> = {
+  dip: { name: "Buy the dip", first: "Long term rising; medium or short term falling", avoid: "Long term steady or falling" },
+  steady: { name: "Buy steady", first: "Rising over every term", avoid: "Falling over any term" },
+  dividend: { name: "Stable dividend", avoid: "Dividend falling over the medium or long term" },
+};
+function TrendPresetMark({ preset, className = "" }: { preset: PresetTile; className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      {preset === "dividend" ? (
+        // (A coin, level, a line under it.)
+        <>
+          <circle cx="8" cy="6.5" r="4" />
+          <path d="M8 4.75v3.5M2 13.5h12" />
+        </>
+      ) : preset === "dip" ? (
+        // (Climbing, a dip, and on up: an arrow at its end.)
+        <>
+          <path d="M1.75 11 5 6.5l2.75 4L14 3.5" />
+          <path d="M10.5 3.5H14V7" />
+        </>
+      ) : (
+        // (Three steps up, evenly.)
+        <path d="M2 13.5h3v-3h3v-3h3v-3h3" />
+      )}
+    </svg>
+  );
+}
+// (`tiles`: which: the price's two over its table, or the dividend's one in its own, while it is open.)
+function TrendPresets({
+  needs,
+  tiles,
+  onChange,
+}: {
+  needs: BuyNeeds;
+  tiles: PresetTile[];
+  onChange: (needs: BuyNeeds) => void;
+}) {
+  const now = trendPresetOf(needs);
+  const stable = isStableDividend(needs);
+  return (
+    <div className="mt-4">
+      <p className={LABEL}>Presets</p>
+      <div className="mt-2 grid max-w-3xl grid-cols-1 gap-2 sm:grid-cols-2">
+        {tiles.map((p) => {
+          const on = p === "dividend" ? stable : now === p;
+          const info = TREND_PRESET_INFO[p];
+          return (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange(p === "dividend" ? withStableDividend(needs) : withTrendPreset(needs, p))}
+              className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${FOCUS_RING} ${
+                on ? "border-slate-900 bg-white shadow-md shadow-slate-900/10" : "border-slate-200 bg-white hover:border-slate-300"
+              }`}
+            >
+              <span
+                className={`grid size-8 shrink-0 place-items-center rounded-lg transition-colors duration-300 ${
+                  on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                <TrendPresetMark preset={p} className="size-4" />
+              </span>
+              <span className="min-w-0 leading-tight">
+                <span className="block text-sm font-semibold text-slate-900">{info.name}</span>
+                {info.first && (
+                  <span className="mt-1 block text-xs text-slate-600">
+                    <span className="font-semibold text-emerald-700">First:</span> {info.first}
+                  </span>
+                )}
+                <span className={`${info.first ? "mt-0.5" : "mt-1"} block text-xs text-slate-600`}>
+                  <span className="font-semibold text-rose-600">Avoid:</span> {info.avoid}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// A buy card's section, kept: its mark and name, fixed.
+function SectionBadge({ section }: { section: BuySection }) {
+  const Mark = SECTION_MARK[section];
+  return (
+    <span className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-100 px-4 text-sm font-semibold text-slate-900">
+      <Mark className="size-4" />
+      {SECTION_NAME[section]}
+    </span>
+  );
+}
+
+// A buy card being made: which section it is for. Every section is shown: those free to choose
+// (one chosen), and those the deck's other buy cards already have, greyed out with that card's name;
+// with none free, all greyed out. Then that the choice is for good: changing it takes discarding the
+// card and making another.
+function SectionPicker({
+  value,
+  made,
+  onChange,
+}: {
+  value: BuySection | null;
+  made: Partial<Record<BuySection, string>>; // (each section taken: its card's name)
+  onChange: (s: BuySection) => void;
+}) {
+  const none = BUY_SECTIONS.every((k) => made[k] !== undefined);
+  return (
+    <div>
+      <p className={LABEL}>Section</p>
+      <div role="radiogroup" aria-label="Section" className="mt-2 grid max-w-3xl grid-cols-1 gap-2 sm:grid-cols-3">
+        {BUY_SECTIONS.map((k) => {
+          const Mark = SECTION_MARK[k];
+          const taken = made[k];
+          const on = value === k && taken === undefined;
+          return (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              disabled={taken !== undefined}
+              onClick={() => onChange(k)}
+              className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:cursor-not-allowed ${FOCUS_RING} ${
+                taken !== undefined
+                  ? "border-slate-200 bg-slate-50 opacity-60 grayscale"
+                  : on
+                    ? "border-slate-900 bg-white shadow-md shadow-slate-900/10"
+                    : "border-slate-200 bg-white hover:border-slate-300"
+              }`}
+            >
+              <span
+                className={`grid size-8 shrink-0 place-items-center rounded-lg transition-colors duration-300 ${
+                  on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                <Mark className="size-4" />
+              </span>
+              <span className="min-w-0 leading-tight">
+                <span className="block text-sm font-semibold text-slate-900">{SECTION_NAME[k]}</span>
+                <span className="mt-0.5 block truncate text-xs text-slate-500">
+                  {taken !== undefined ? `Made: ${taken}` : on ? "Chosen" : "Available"}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {none ? (
+        <p className="mt-3 max-w-md rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          Every section already has a buy card. To make another, discard one first.
+        </p>
+      ) : (
+        <p className="mt-3 flex max-w-md items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <svg aria-hidden viewBox="0 0 16 16" className="mt-px size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M8 2 14.5 13.5h-13Z" />
+            <path d="M8 6.5v3M8 11.6v.01" />
+          </svg>
+          <span>
+            Once confirmed, the section can&apos;t be changed. To change it, discard this card and make a new one. A deck
+            has one buy card per section.
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+// What a buy card buys from: its deck's target card in brief (Stocks, with their sectors and NAICS
+// groups; or ETFs, by what they hold), and a way to that card to edit it (or add it, with none yet).
+function TargetSummary({ target, onOpen }: { target: Target | undefined; onOpen: () => void }) {
+  const chip = "inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs text-slate-700";
+  const all = "inline-flex items-center rounded-full border border-dashed border-slate-300 px-2.5 py-0.5 text-xs text-slate-500";
+  const sectors = target ? SECTOR_KINDS.filter((k) => target.kinds.includes(k.kind)) : [];
+  const groups = target ? NAICS_GROUPS.filter((g) => target.sectors.includes(g.code)) : [];
+  const row = (title: string, items: React.ReactNode) => (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="w-16 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{title}</span>
+      {items}
+    </div>
+  );
+  return (
+    <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+      <div className="flex items-center gap-3">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-900 text-white">
+          <TargetMark className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-slate-900">
+            {target ? (target.kind === "etfs" ? "ETFs" : "Stocks") : "Any stock or ETF"}
+          </span>
+          <span className="block truncate text-xs text-slate-500">{target ? targetText(target) : "No target card"}</span>
+        </span>
         <button
           type="button"
-          role="switch"
-          aria-checked={csa}
-          disabled={!etfTarget}
-          onClick={() => onChange({ ...needs, csa: !csa })}
-          className={`group inline-flex items-center gap-2.5 rounded-full disabled:cursor-not-allowed ${FOCUS_RING}`}
+          onClick={onOpen}
+          className={`inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-300 hover:text-slate-900 ${FOCUS_RING}`}
         >
-          <span
-            aria-hidden
-            className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-300 ${
-              csa ? "bg-slate-900" : "bg-slate-200"
-            } ${etfTarget ? "" : "opacity-50"}`}
-          >
-            <span
-              className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform duration-300 ${
-                csa ? "translate-x-4" : ""
-              }`}
-            />
-          </span>
-          <span className={`${PANEL_TITLE} ${etfTarget ? "" : "text-slate-400"}`}>CSA risk rating</span>
+          {target ? "Edit target" : "Add target"}
+          <svg aria-hidden viewBox="0 0 12 12" className="size-3 stroke-current" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4.5 2.5 8 6l-3.5 3.5" />
+          </svg>
         </button>
-        {!etfTarget && <span className="text-xs text-slate-400">ETF targets only</span>}
       </div>
-      {csa && (
-        <div className="text-fade-in">
-          <KeyLineTable needs={needs} groups={CSA_GROUPS} onChange={onChange} onAbout={setAbout} />
+      {target && (
+        <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
+          {target.kind === "etfs" ? (
+            row("Holding", <span className={target.holding === "mixed" ? all : chip}>{target.holding === "mixed" ? "Any (mixed)" : ETF_HOLDINGS[target.holding]}</span>)
+          ) : (
+            <>
+              {row(
+                "Sectors",
+                sectors.length ? (
+                  sectors.map((k) => (
+                    <span key={k.kind} className={chip}>
+                      <KindMark kind={k.kind} className="size-3.5" />
+                      {k.label}
+                    </span>
+                  ))
+                ) : (
+                  <span className={all}>All sectors</span>
+                ),
+              )}
+              {row(
+                "NAICS",
+                groups.length ? (
+                  groups.map((g) => (
+                    <span key={g.code} className={chip} title={g.name}>
+                      <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: g.color }} />
+                      <span className="tabular-nums font-medium">{g.code.replace("-", "–")}</span>
+                      <span className="max-w-40 truncate">{g.name}</span>
+                    </span>
+                  ))
+                ) : (
+                  <span className={all}>All NAICS groups</span>
+                ),
+              )}
+            </>
+          )}
         </div>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -1622,8 +2794,8 @@ function KeyLineTable({
       tops.current.set(id, top);
       if (calm || was === undefined || was === top) return;
       el.animate([{ transform: `translateY(${was - top}px)` }, { transform: "none" }], {
-        duration: 220,
-        easing: "cubic-bezier(0.2, 0, 0, 1)",
+        duration: 360,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
       });
     });
   }, [key]);
@@ -1763,12 +2935,14 @@ function KeyLineNotes({
   risk,
   target,
   onOpenRisk,
+  onOpenTrend,
   onClose,
 }: {
   line: KeyLine;
   risk: RiskMonitor;
   target: Target | undefined;
   onOpenRisk: () => void;
+  onOpenTrend: () => void;
   onClose: () => void;
 }) {
   const [leaving, setLeaving] = useState(false);
@@ -1792,14 +2966,40 @@ function KeyLineNotes({
   return (
     <Popup label={name} leaving={leaving} onClose={() => close()} initialFocus={ok} className="w-full max-w-lg p-6">
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-        {line.group === "csa" ? "CSA rating · ETFs only" : `From the risk monitor · ${line.group}`}
+        {line.group === "csa"
+          ? "CSA rating · ETFs only"
+          : isTrendGroup(line.group)
+            ? `From the trend monitor · ${TREND_SOURCE[line.group]}`
+            : `From the risk monitor · ${line.group}`}
       </p>
       <div className="mt-2 flex items-center gap-3">
         <KeyLineMark line={line} className="size-9" />
         <p className={SECTION_TITLE}>{name}</p>
       </div>
       <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-600">
-        {line.group === "csa" ? (
+        {isTrendGroup(line.group) ? (
+          <>
+            <p>
+              {b(`The ${TREND_SOURCE[line.group]}: ${lineMeans(line).toLowerCase()}.`)}{" "}
+              Read from this deck&apos;s trend monitor, which looks at the {TREND_SOURCE[line.group]} over three terms,
+              short, medium and long, and reports for each whether it rose, fell, or neither.
+            </p>
+            <p>
+              {b("One line a term.")}{" "}Each stock or ETF is on three lines of this table: its short, medium and long
+              term&apos;s. {b("Steady")}{" "}is neither a rise nor a fall. Of a term&apos;s three lines, at least one is
+              never avoided, so something is left to buy.
+            </p>
+            <p>
+              The terms and what counts as a rise or a fall are this deck&apos;s standards, set on its{" "}
+              <button type="button" onClick={() => close(onOpenTrend)} className={`${LINK_TEXT} inline-flex items-center gap-1`}>
+                <TrendMark className="size-3.5" />
+                Trend monitor
+              </button>
+              .
+            </p>
+            {line.group === "dividendTrend" && <p>A stock or ETF that pays no dividend isn&apos;t on any dividend line.</p>}
+          </>
+        ) : line.group === "csa" ? (
           <>
             <p>
               {b(`ETFs rated ${CSA_LEVELS[line.level].name.toLowerCase()} risk: ${lineMeans(line).toLowerCase()} a year.`)}{" "}
@@ -1832,7 +3032,7 @@ function KeyLineNotes({
               {b("How it is worked out.")}{" "}Count the terms it fluctuated over: none is {b("low")}, one is {b("medium")},
               two or three is {b("high")}.
             </p>
-            <TermsNow source={line.group} risk={risk} target={target} onOpenRisk={() => close(onOpenRisk)} />
+            <TermsNow source={line.group as Source} risk={risk} target={target} onOpenRisk={() => close(onOpenRisk)} />
             {line.group === "dividend" && <p>A stock or ETF that pays no dividend isn&apos;t on any dividend line.</p>}
           </>
         )}
@@ -2252,7 +3452,7 @@ function PresetMark() {
 
 // A section's "Default?": a question mark in a circle and the word, bringing up where its default
 // (standard) comes from.
-function InfoButton({ onClick }: { onClick: () => void }) {
+function InfoButton({ onClick, text = "Default" }: { onClick: () => void; text?: string }) {
   return (
     <button
       type="button"
@@ -2264,7 +3464,7 @@ function InfoButton({ onClick }: { onClick: () => void }) {
         <path d="M6.3 6.3a1.8 1.8 0 1 1 2.5 1.65c-.5.22-.8.6-.8 1.15v.4" />
         <circle cx="8" cy="11.4" r="0.45" fill="currentColor" />
       </svg>
-      <span className="underline decoration-slate-300 underline-offset-4 group-hover:decoration-slate-900">Default</span>
+      <span className="underline decoration-slate-300 underline-offset-4 group-hover:decoration-slate-900">{text}</span>
     </button>
   );
 }

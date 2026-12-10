@@ -273,19 +273,108 @@ export type Source = "price" | "dividend";
 export const SOURCES: Source[] = ["price", "dividend"];
 export type RiskLevel = "low" | "medium" | "high";
 export const RISK_LEVELS: RiskLevel[] = ["low", "medium", "high"];
-export type LineGroup = Source | "csa";
+// A trend preference card's lines, in two tables, the price's and the dividend's: for each of the
+// trend monitor's three terms, whether it rose, held steady (neither), or fell: nine lines a table,
+// each `level` its term's place times three plus its direction's. Ranked and avoided as the risk
+// lines are; one stock or ETF is on three lines a table, one a term (so of a term's three, at least
+// one is never avoided).
+export type TrendLevel = "rising" | "steady" | "falling";
+export const TREND_LEVELS: TrendLevel[] = ["rising", "steady", "falling"];
+export type TrendGroup = "priceTrend" | "dividendTrend";
+export const TREND_SOURCE: Record<TrendGroup, Source> = { priceTrend: "price", dividendTrend: "dividend" };
+export type LineGroup = Source | "csa" | TrendGroup;
 export type KeyLine = { id: string; group: LineGroup; level: number };
 export const KEY_LINES: KeyLine[] = [
   ...SOURCES.flatMap((group) => RISK_LEVELS.map((_, level) => ({ id: `${group}:${level}`, group, level }))),
   ...CSA_LEVELS.map((_, level) => ({ id: `csa:${level}`, group: "csa" as const, level })),
+  ...(["priceTrend", "dividendTrend"] as const).flatMap((group) =>
+    Array.from({ length: 9 }, (_, level) => ({ id: `${group}:${level}`, group, level })),
+  ),
 ];
-export type BuyNeeds = { order?: string[]; avoid?: string[]; csa?: boolean };
+export const isTrendGroup = (g: LineGroup): g is TrendGroup => g === "priceTrend" || g === "dividendTrend";
+// A trend line's term and direction.
+export const trendTermOf = (l: KeyLine) => TERMS[Math.floor(l.level / 3)];
+export const trendDirOf = (l: KeyLine) => TREND_LEVELS[l.level % 3];
+// A buy card is for one section at a time (`section`; a card from before there were sections is
+// for its risk preference). The others count for nothing: a card not for its risk preference buys
+// regardless of risk.
+export type BuySection = "risk" | "trend" | "portfolio";
+export const BUY_SECTIONS: BuySection[] = ["risk", "trend", "portfolio"];
+export type BuyNeeds = {
+  section?: BuySection;
+  // (The risk preference: its key lines' order, those avoided, and the CSA's table on or off.)
+  order?: string[];
+  avoid?: string[];
+  csa?: boolean;
+  // (The trend preference: its dividend table on or off; off, as at first, it counts for nothing.)
+  dividendTrend?: boolean;
+  // (The portfolio: its plan, and how many it tries to hold.)
+  plan?: PortfolioPlan;
+  hold?: number;
+  // (The custom plan: how many pieces the fund is cut into, and how many each plate gets: plate 1
+  // the best placed, and so on. Pieces on no plate are the reserve fund: kept, never invested.)
+  slices?: number;
+  portions?: number[];
+};
+// A portfolio card's plan: how many to hold (the top `hold` of what could be bought, by how well
+// each meets the deck's risk preference), and what it evens out among them. Plan A, their value;
+// plan B, their shares. Each round it buys the one of those with the least (the best placed, of
+// two level), worked out afresh each round, as selling may have changed what is held. Plan C,
+// custom: the fund cut like a cake into pieces (1 to 24), each of the top `hold` given its own on a
+// plate; it buys the one furthest below its share (the least held for its pieces), none for a
+// plate with none.
+export type PortfolioPlan = "value" | "shares" | "custom";
+export const PORTFOLIO_PLANS: PortfolioPlan[] = ["value", "shares", "custom"];
+export const SLICE_RANGE = { min: 1, max: 24, start: 12 } as const;
+export const slicesOf = (needs: BuyNeeds | undefined) =>
+  Math.min(SLICE_RANGE.max, Math.max(SLICE_RANGE.min, Math.round(needs?.slices ?? SLICE_RANGE.start)));
+// Each plate's pieces (as many plates as it holds): as kept, those past the pieces there are taken
+// back from the last plates; none kept yet, none (the cake whole, to be shared out).
+export function portionsOf(needs: BuyNeeds | undefined) {
+  const hold = holdOf(needs);
+  const slices = slicesOf(needs);
+  const kept = needs?.portions;
+  let left = slices;
+  return Array.from({ length: hold }, (_, i) => {
+    const want = Math.max(0, Math.round(kept?.[i] ?? 0));
+    const got = Math.min(want, left);
+    left -= got;
+    return got;
+  });
+}
+export const HOLD_RANGE = { min: 1, max: 12, start: 3 } as const;
+export const planOf = (needs: BuyNeeds | undefined): PortfolioPlan => needs?.plan ?? "value";
+export const holdOf = (needs: BuyNeeds | undefined) =>
+  Math.min(HOLD_RANGE.max, Math.max(HOLD_RANGE.min, Math.round(needs?.hold ?? HOLD_RANGE.start)));
+// The one a portfolio card buys this round, out of `ranked` (best first: the risk preference card's
+// order, buyChoices; or as given, with none), by what is held of each (`value`, `shares`; none held
+// is 0). None with nothing to choose from.
+export function portfolioNext<C extends { value: number; shares: number }>(needs: BuyNeeds | undefined, ranked: C[]) {
+  const top = ranked.slice(0, holdOf(needs));
+  if (planOf(needs) === "custom") {
+    const portions = portionsOf(needs);
+    const fill = (i: number) => top[i].value / portions[i];
+    let best = -1;
+    top.forEach((_, i) => {
+      if (portions[i] > 0 && (best === -1 || fill(i) < fill(best))) best = i;
+    });
+    return best === -1 ? null : top[best];
+  }
+  const by = planOf(needs) === "value" ? (c: C) => c.value : (c: C) => c.shares;
+  return top.reduce<C | null>((best, c) => (best === null || by(c) < by(best) ? c : best), null);
+}
+export const sectionOf = (needs: BuyNeeds | undefined): BuySection => needs?.section ?? "risk";
+export const riskOn = (needs: BuyNeeds | undefined) => sectionOf(needs) === "risk";
+// A deck has one buy card for each section at most: the sections its buy cards don't have yet.
+export const freeSections = (cards: DeckCard[]) =>
+  BUY_SECTIONS.filter((k) => !cards.some((c) => c.kind === "buy" && sectionOf(c.buy) === k));
 // The two tables' groups.
 export const RISK_GROUPS: LineGroup[] = ["price", "dividend"];
 export const CSA_GROUPS: LineGroup[] = ["csa"];
+export const TREND_GROUPS: LineGroup[] = ["priceTrend", "dividendTrend"];
 // Whether the CSA's lines count: turned on, and the target is ETFs.
 export const csaOn = (needs: BuyNeeds | undefined, target: Target | undefined) =>
-  !!needs?.csa && target?.kind === "etfs";
+  riskOn(needs) && !!needs?.csa && target?.kind === "etfs";
 // A table's lines (those of these groups), in the card's order (any it has never ordered after, in
 // their own), the avoided last.
 export function keyLinesOf(needs: BuyNeeds | undefined, groups: LineGroup[]) {
@@ -302,10 +391,76 @@ export function keyLinesOf(needs: BuyNeeds | undefined, groups: LineGroup[]) {
 }
 // Whether a line can be avoided: not the last of its group left.
 export const canAvoid = (needs: BuyNeeds | undefined, line: KeyLine) =>
-  KEY_LINES.some((l) => l.group === line.group && l.id !== line.id && !needs?.avoid?.includes(l.id));
+  KEY_LINES.some(
+    (l) =>
+      l.group === line.group &&
+      l.id !== line.id &&
+      (!isTrendGroup(l.group) || Math.floor(l.level / 3) === Math.floor(line.level / 3)) &&
+      !needs?.avoid?.includes(l.id),
+  );
+// A trend preference card's presets, for its price table: lines put first (in this order), and lines
+// avoided; the rest after, in their own order. (Levels: a term's place times three, then rising 0,
+// steady 1, falling 2.) Buying at a dip: growing over the long term, best fallen lately (over the
+// medium term, then the short), never one steady or falling over the long term. Buying steady: rising
+// over each term, never one falling over any.
+export type TrendPreset = "dip" | "steady";
+export const TREND_PRESETS: Record<TrendPreset, { first: number[]; avoid: number[] }> = {
+  dip: { first: [6, 5, 2], avoid: [7, 8] },
+  steady: { first: [0, 3, 6], avoid: [2, 5, 8] },
+};
+const presetLines = (p: TrendPreset) => {
+  const id = (level: number) => `priceTrend:${level}`;
+  const { first, avoid } = TREND_PRESETS[p];
+  const rest = Array.from({ length: 9 }, (_, l) => l).filter((l) => !first.includes(l) && !avoid.includes(l));
+  return { order: [...first, ...rest].map(id), avoid: avoid.map(id) };
+};
+// The dividend table's one preset, a stable dividend: none falling over the medium or long term
+// (the rest in their own order). Set, it turns the table on.
+const STABLE_DIVIDEND = { first: [] as number[], avoid: [5, 8] };
+const tableLines = (group: TrendGroup, { first, avoid }: { first: number[]; avoid: number[] }) => {
+  const id = (level: number) => `${group}:${level}`;
+  const rest = Array.from({ length: 9 }, (_, l) => l).filter((l) => !first.includes(l) && !avoid.includes(l));
+  return { order: [...first, ...rest].map(id), avoid: avoid.map(id) };
+};
+const setTable = (needs: BuyNeeds, group: TrendGroup, lines: { order: string[]; avoid: string[] }): BuyNeeds => {
+  const mine = (id: string) => id.startsWith(`${group}:`);
+  return {
+    ...needs,
+    order: [...lines.order, ...(needs.order ?? []).filter((id) => !mine(id))],
+    avoid: [...(needs.avoid ?? []).filter((id) => !mine(id)), ...lines.avoid],
+  };
+};
+const tableIs = (needs: BuyNeeds, group: TrendGroup, want: { order: string[]; avoid: string[] }) => {
+  const lines = keyLinesOf(needs, [group]);
+  const order = lines.filter((l) => !l.avoided).map((l) => l.line.id);
+  const avoided = lines.filter((l) => l.avoided).map((l) => l.line.id).sort();
+  return want.order.join() === order.join() && [...want.avoid].sort().join() === avoided.join();
+};
+// A card set to a price preset (its price table's lines; the dividend's kept).
+export const withTrendPreset = (needs: BuyNeeds, p: TrendPreset) => setTable(needs, "priceTrend", presetLines(p));
+// The price preset a card is set to, as it stands (none: changed from them).
+export const trendPresetOf = (needs: BuyNeeds): TrendPreset | null =>
+  (Object.keys(TREND_PRESETS) as TrendPreset[]).find((p) => tableIs(needs, "priceTrend", presetLines(p))) ?? null;
+// A card set to a stable dividend (its dividend table on, and so), and whether it is.
+export const withStableDividend = (needs: BuyNeeds) => ({
+  ...setTable(needs, "dividendTrend", tableLines("dividendTrend", STABLE_DIVIDEND)),
+  dividendTrend: true,
+});
+export const isStableDividend = (needs: BuyNeeds) =>
+  !!needs.dividendTrend && tableIs(needs, "dividendTrend", tableLines("dividendTrend", STABLE_DIVIDEND));
+
 // What the risk monitor reports for one stock or ETF, over each term (null: not known, as a fund
 // without dividends).
 export type Reports = Record<Source, Record<Term, "stable" | "fluctuate" | null>>;
+// What the trend monitor reports for one, over each term (null: not known).
+export type TrendReports = Record<Source, Record<Term, "rise" | "stable" | "fall" | null>>;
+// (Each term's line, as its level in a trend table; none for a term not known.)
+export function trendLevelsOf(reports: TrendReports, source: Source): number[] {
+  return TERMS.flatMap((t, i) => {
+    const r = reports[source][t];
+    return r === null ? [] : [i * 3 + (r === "rise" ? 0 : r === "stable" ? 1 : 2)];
+  });
+}
 export function riskLevelOf(reports: Reports, source: Source): RiskLevel | null {
   const r = TERMS.map((t) => reports[source][t]);
   if (r.some((x) => x === null)) return null;
@@ -316,23 +471,36 @@ export function riskLevelOf(reports: Reports, source: Source): RiskLevel | null 
 // highest line each is on, then its next, then its CSA line (ties kept in the order given). (`csa`:
 // an ETF's CSA rating, its index in lib/risk.ts's RISK_LEVELS; none for a stock, or a fund too new
 // to rate.)
-export function buyChoices<C extends { reports: Reports; csa?: number | null }>(
+// (A trend preference card the same, by the trend lines, from each one's `trends`.)
+export function buyChoices<C extends { reports: Reports; trends?: TrendReports; csa?: number | null }>(
   needs: BuyNeeds | undefined,
   candidates: C[],
   target: Target | undefined,
 ) {
-  const etfs = csaOn(needs, target);
-  const lines = [...keyLinesOf(needs, RISK_GROUPS), ...(etfs ? keyLinesOf(needs, CSA_GROUPS) : [])];
+  const section = sectionOf(needs);
+  if (section === "portfolio") return [...candidates];
+  const trend = section === "trend";
+  const etfs = !trend && csaOn(needs, target);
+  const dividends = trend && !!needs?.dividendTrend;
+  const lines = trend
+    ? [...keyLinesOf(needs, ["priceTrend"]), ...(dividends ? keyLinesOf(needs, ["dividendTrend"]) : [])]
+    : [...keyLinesOf(needs, RISK_GROUPS), ...(etfs ? keyLinesOf(needs, CSA_GROUPS) : [])];
   const place = (id: string) => lines.findIndex((l) => l.line.id === id);
   return candidates
     .map((c, i) => {
-      const ids = [
-        ...SOURCES.map((s) => {
-          const level = riskLevelOf(c.reports, s);
-          return level ? `${s}:${RISK_LEVELS.indexOf(level)}` : null;
-        }),
-        etfs && typeof c.csa === "number" ? `csa:${c.csa}` : null,
-      ].filter((id) => id !== null);
+      const ids = (
+        trend
+          ? (dividends ? (["priceTrend", "dividendTrend"] as const) : (["priceTrend"] as const)).flatMap((g) =>
+              c.trends ? trendLevelsOf(c.trends, TREND_SOURCE[g]).map((level) => `${g}:${level}`) : [],
+            )
+          : [
+              ...SOURCES.map((s) => {
+                const level = riskLevelOf(c.reports, s);
+                return level ? `${s}:${RISK_LEVELS.indexOf(level)}` : null;
+              }),
+              etfs && typeof c.csa === "number" ? `csa:${c.csa}` : null,
+            ]
+      ).filter((id) => id !== null);
       if (ids.some((id) => needs?.avoid?.includes(id))) return null;
       return { candidate: c, ranks: ids.map(place).sort((x, y) => x - y), i };
     })
@@ -379,7 +547,10 @@ export function nameProblem(name: string, cards: DeckCard[], self?: number) {
 // Whether a card of this kind can be added: a deck has one starting card at most, and its
 // indicators always (never added).
 export const canAdd = (cards: DeckCard[], kind: CardKind) =>
-  isIndicator(kind) ? false : kind !== "starting" || !cards.some((c) => c.kind === kind);
+  isIndicator(kind)
+    ? false
+    : kind !== "starting" || !cards.some((c) => c.kind === kind);
+// (Buy cards can always be started: with every section taken, the new one has none to choose.)
 // A deck's own cards (its action cards: any indicator kept among them before is left out).
 export const deckCards = (s: Strategy) => (s.cards ?? []).filter((c) => !isIndicator(c.kind));
 // How many cards a deck holds: its action cards, its target card if it has one, and its two

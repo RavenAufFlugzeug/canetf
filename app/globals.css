@@ -4066,3 +4066,69 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
     animation: none;
   }
 }
+
+/* The custom plan's cake (components/StrategyBuilder.tsx, CakeEditor): a piece picked up pops up
+   a little larger, tipped; one put down (on a plate, or back on the cake) settles into place with
+   a little bounce, from the pie's middle. */
+@keyframes piece-pick {
+  0% {
+    transform: scale(0.88) rotate(0deg);
+  }
+  65% {
+    transform: scale(1.05) rotate(-4deg);
+  }
+  100% {
+    transform: scale(1) rotate(-3deg);
+  }
+}
+.piece-pick {
+  animation: piece-pick 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes piece-land {
+  0% {
+    transform: scale(1.1);
+    opacity: 0.55;
+  }
+  60% {
+    transform: scale(0.985);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.piece-land {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: piece-land 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+/* The cake cut again (more or fewer pieces): each piece eases in, in turn round the pie, from its
+   middle. A plate added (one more holding): it grows in. */
+@keyframes piece-cut {
+  from {
+    transform: scale(0.86) rotate(-6deg);
+    opacity: 0;
+  }
+}
+.piece-cut {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: piece-cut 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes plate-in {
+  from {
+    transform: translateY(6px) scale(0.92);
+    opacity: 0;
+  }
+}
+.plate-in {
+  animation: plate-in 460ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .piece-cut,
+  .plate-in,
+  .piece-pick,
+  .piece-land {
+    animation: none;
+  }
+}
