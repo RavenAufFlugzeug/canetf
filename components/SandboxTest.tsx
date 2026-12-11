@@ -2,7 +2,12 @@
 
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { getSandboxSetHistory, getSandboxSetPrices, revealSandboxSet } from "@/app/actions/sandbox";
+import {
+  getSandboxEtfHoldingKinds,
+  getSandboxSetHistory,
+  getSandboxSetPrices,
+  revealSandboxSet,
+} from "@/app/actions/sandbox";
 import DiamondLoader from "@/components/DiamondLoader";
 import BadgeInfo from "@/components/BadgeInfo";
 import { NAICS_GROUPS } from "@/lib/naics";
@@ -38,6 +43,7 @@ import {
   FinishMark,
   MonthMark,
   MoonMark,
+  ReportMark,
   RetryMark,
   SellMark,
   WarnMark,
@@ -49,6 +55,8 @@ import { currencyName, usedIn } from "@/lib/fx";
 import { moneyFormatter, rateDecimals } from "@/lib/money";
 import { POPUP_OUT_MS } from "@/lib/popup";
 import Popup from "@/components/Popup";
+import StrategyReport, { ReportList } from "@/components/StrategyReport";
+import { naicsCode, usesCards, type RunReport } from "@/lib/cardRun";
 import { addedBy, MONTH_DAYS, monthlyAmounts, newSeed, sandboxHref, type Choices, type Monthly } from "@/lib/sandbox";
 import { tradingSpan } from "@/lib/tradingTime";
 import { actionText, conditionText, loadDecks, type Rule, type Strategy } from "@/lib/strategy";
@@ -556,6 +564,13 @@ export default function SandboxTest({
     return () => cancelAnimationFrame(frame);
   }, [signedIn]);
   const [strategyId, setStrategyId] = useState<number | null>(null);
+  // What each ETF in the test holds (for a deck of cards' target), and the strategy's reports so
+  // far (as its starting and frequency cards ask), the one open if any; whether the starting
+  // report has been shown, as the test starts.
+  const [etfKinds, setEtfKinds] = useState<Record<string, "credit" | "funds" | "companies" | null>>({});
+  const [reports, setReports] = useState<RunReport[]>([]);
+  const [openReport, setOpenReport] = useState<number | null>(null);
+  const startShown = useRef(false);
   const [auto, setAuto] = useState(false);
   const [run, setRun] = useState<{ state: RunState; seen: number; paid: number } | null>(null);
   const [decidedDay, setDecidedDay] = useState(0);
@@ -758,8 +773,12 @@ export default function SandboxTest({
     setError(null);
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     startTransition(async () => {
-      const [[dayOne, past]] = await Promise.all([
-        Promise.all([getSandboxSetPrices(entries, 1, 1), getSandboxSetHistory(entries)]),
+      const [[dayOne, past, kinds]] = await Promise.all([
+        Promise.all([
+          getSandboxSetPrices(entries, 1, 1),
+          getSandboxSetHistory(entries),
+          getSandboxEtfHoldingKinds(picks.filter((p) => p.kind === "ETF").map((p) => p.symbol)).catch(() => ({})),
+        ]),
         pause(calm ? 0 : START_WAIT_MS),
       ]);
       if (dayOne === null || past === null) {
@@ -791,6 +810,10 @@ export default function SandboxTest({
       setBefore({ day: 0, value: amount });
       setPrices(each((s) => dayOne[s].closes));
       setDivHistory(each((s) => past[s].dividends));
+      setEtfKinds(kinds);
+      setReports([]);
+      setOpenReport(null);
+      startShown.current = false;
       setDivs(each((s) => dayOne[s].dividends));
       // The strategy brought in, if any, waits for the player to let it trade.
       setAuto(false);
@@ -1531,7 +1554,28 @@ export default function SandboxTest({
         (reinvest ? payouts.slice(run.paid).reduce((sum, x) => sum + payoutCad(x), 0) : 0)
       : cashCad;
     const state = addMoney(strategy, run?.state ?? startRun(day), fresh);
-    const market: RunPick[] = picks.map((p) => {
+    const market = marketToday();
+    const { orders, state: after, notes, report } = decide(strategy, { day, picks: market, held: holdings, cash: cashCad }, state);
+    applyOrders(orders);
+    setRun({ state: after, seen: day, paid: payouts.length });
+    const acts = notes.filter((n) => n.acted).map((n) => ({ ...n, day }));
+    if (acts.length && !rushing) setPeriodActs((all) => [...all, ...acts]);
+    setDecidedDay(day);
+    setDecision({ day, notes, key: `${strategy.id}-${day}` });
+    // Its report, kept to see again; shown at once (not in a full backtest). The starting one, if
+    // shown already as the test started, takes the place of that one quietly.
+    if (report) {
+      const replaces = report.kind === "start" && startShown.current;
+      setReports((all) => (replaces ? [...all.filter((x) => x.kind !== "start"), report] : [...all, report]));
+      if (!replaces && !rushing) setOpenReport(replaces ? null : reports.length);
+    }
+  }
+
+  // Each pick as the strategy sees it today: its closes (the history before Day 1, then the test's
+  // days), dividends and rates lined up, and for a deck of cards, its NAICS group and what an ETF
+  // holds.
+  function marketToday(): RunPick[] {
+    return picks.map((p) => {
       const past = history[p.symbol] ?? [];
       const pastRates = rateHistory[p.symbol]?.rates ?? [];
       return {
@@ -1547,16 +1591,35 @@ export default function SandboxTest({
           ...past.map((_, i) => pastRates[i - (past.length - pastRates.length)] ?? (p.currency === "CAD" ? 1 : null)),
           ...(rates[p.symbol] ?? []),
         ],
+        naics: naicsCode(p.sector),
+        holding: etfKinds[p.symbol] ?? null,
       };
     });
-    const { orders, state: after, notes } = decide(strategy, { day, picks: market, held: holdings, cash: cashCad }, state);
-    applyOrders(orders);
-    setRun({ state: after, seen: day, paid: payouts.length });
-    const acts = notes.filter((n) => n.acted).map((n) => ({ ...n, day }));
-    if (acts.length && !rushing) setPeriodActs((all) => [...all, ...acts]);
-    setDecidedDay(day);
-    setDecision({ day, notes, key: `${strategy.id}-${day}` });
   }
+
+  // As the test starts with a deck of cards whose starting card asks for a report: its ranking and
+  // plan for the money it has, shown before anything else can be done (worked out as it would
+  // start; nothing is traded until it does).
+  useEffect(() => {
+    if (status !== "trading" || !strategy || !usesCards(strategy) || startShown.current || run || !prices[picks[0]?.symbol]) return;
+    const { report } = decide(
+      strategy,
+      { day, picks: marketToday(), held: holdings, cash: cashCad },
+      addMoney(strategy, startRun(day), cashCad),
+    );
+    if (report?.kind !== "start") {
+      startShown.current = true;
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      startShown.current = true;
+      setReports([report]);
+      setOpenReport(0);
+    });
+    return () => cancelAnimationFrame(frame);
+    // (Once, as trading begins.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, strategy, prices]);
 
   // While a strategy is on: each day, it considers for a while (THINK_MS, a card saying so),
   // decides, and then the next day comes in; on the last day it decides and hands back. Not
@@ -1564,6 +1627,7 @@ export default function SandboxTest({
   const busy =
     pending ||
     recap !== null ||
+    openReport !== null ||
     tour !== null ||
     ask !== null ||
     quitting ||
@@ -1637,6 +1701,21 @@ export default function SandboxTest({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auto, busy]);
 
+  // The picks as a deck's target sees them (their NAICS groups; what the ETFs hold, once known).
+  const targetPicks = picks.map((p) => ({
+    ...p,
+    naics: naicsCode(p.sector),
+    holding: p.symbol in etfKinds ? etfKinds[p.symbol] : undefined,
+  }));
+  // The trades, as the strategy's reports list those since the ranking before.
+  const reportTrades = trades.map((t) => ({
+    day: t.day,
+    side: t.side,
+    symbol: t.symbol,
+    shares: t.shares,
+    cad: cents(t.shares * t.price * t.rate),
+  }));
+
   // The panel, by stage. It is the same box throughout, easing to each stage's height
   // (EaseHeight) as that stage's parts rise in one after another.
   return (
@@ -1674,11 +1753,11 @@ export default function SandboxTest({
               </div>
               {/* (Said if it would have nothing to trade here.) */}
               {strategy &&
-                (nothingToTrade(strategy, picks) ||
+                (nothingToTrade(strategy, targetPicks) ||
                   unfinished(strategy) > 0) && (
                   <p className="mt-3 flex items-center gap-1.5 text-sm text-amber-800">
                     <WarnMark className="size-4 shrink-0" />
-                    {nothingToTrade(strategy, picks) ??
+                    {nothingToTrade(strategy, targetPicks) ??
                       `${unfinished(strategy)} of its cards ${unfinished(strategy) === 1 ? "is" : "are"} unfinished and will be skipped.`}
                   </p>
                 )}
@@ -2135,6 +2214,18 @@ export default function SandboxTest({
               </tbody>
             </table>
           </div>
+          {/* The strategy's reports (as its starting and frequency cards asked), each to open again. */}
+          {reports.length > 0 && (
+            <div {...enterSlow(1)} className="rise-in mt-5">
+              <p className={LABEL}>Reports · {reports.length}</p>
+              <div className="mt-2">
+                <ReportList reports={reports} onOpen={setOpenReport} />
+              </div>
+              {openReport !== null && reports[openReport] && (
+                <StrategyReport report={reports[openReport]} trades={reportTrades} onClose={() => setOpenReport(null)} />
+              )}
+            </div>
+          )}
           {/* Every trade made, in order: its day, what was done, how many shares at what price,
               what it came to in CAD, and whether the strategy made it or the player did. A
               strategy's trade opens (as the summaries' actions do) to show why it was made. */}
@@ -2776,6 +2867,17 @@ export default function SandboxTest({
             <ExitMark className="size-4" />
             Exit
           </button>
+          {reports.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setOpenReport(reports.length - 1)}
+              disabled={pending || recap !== null || tour !== null || ask !== null || openReport !== null}
+              className={`${LIGHT} ${ACTION} ${lastRecap ? "" : "mr-auto"}`}
+            >
+              <ReportMark className="size-4" />
+              Last report
+            </button>
+          )}
           {lastRecap && (
             <button
               type="button"
@@ -2855,6 +2957,9 @@ export default function SandboxTest({
           />
         )}
         {recap && <RecapCard recap={recap} leaving={recapLeaving} onDone={moveOn} deck={strategy} />}
+        {openReport !== null && reports[openReport] && (
+          <StrategyReport report={reports[openReport]} trades={reportTrades} onClose={() => setOpenReport(null)} />
+        )}
         {finishing && (
           <FinishCard days={days} start={putIn} end={value} leaving={finishLeaving} onDone={finish} />
         )}

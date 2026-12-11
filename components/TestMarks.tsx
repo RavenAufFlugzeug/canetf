@@ -66,6 +66,17 @@ export function DividendMark(props: Props) {
   );
 }
 
+// A report: a sheet with a ranked list on it, its top line darker.
+export function ReportMark(props: Props) {
+  return (
+    <Mark {...props}>
+      <rect x="4" y="2.5" width="12" height="15" rx="2" />
+      <path d="M7 7h6" />
+      <path d="M7 10.5h6M7 14h4" strokeWidth="1.4" opacity="0.6" />
+    </Mark>
+  );
+}
+
 export function MoonMark(props: Props) {
   return (
     <Mark {...props}>

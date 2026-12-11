@@ -443,3 +443,32 @@ export async function getSandboxExampleDay(
     ...bars.map((b) => ({ minute: minutes(b.ts) - start + 5, price: b.close })),
   ];
 }
+
+// What each of these ETFs holds, as a strategy's target card asks (lib/cardRun.ts): bonds
+// ("credit", a fund split by credit rating), other ETFs ("funds", most of its listed holdings
+// themselves funds), or stocks ("companies", the rest); none for one with no breakdown on record.
+export async function getSandboxEtfHoldingKinds(
+  symbols: unknown,
+): Promise<Record<string, "credit" | "funds" | "companies" | null>> {
+  if (!Array.isArray(symbols) || symbols.length > MOST || !symbols.every((s) => typeof s === "string")) return {};
+  const out: Record<string, "credit" | "funds" | "companies" | null> = {};
+  for (const symbol of symbols as string[]) {
+    const breakdown = await getEtfBreakdown(symbol);
+    if (!breakdown) {
+      out[symbol] = null;
+      continue;
+    }
+    if (breakdown.kind === "rating") {
+      out[symbol] = "credit";
+      continue;
+    }
+    let funds = 0;
+    let listed = 0;
+    for (const item of breakdown.items) {
+      listed += item.weight;
+      if (item.symbol && (await getEtfBreakdown(item.symbol))) funds += item.weight;
+    }
+    out[symbol] = listed > 0 && funds / listed >= 0.5 ? "funds" : "companies";
+  }
+  return out;
+}

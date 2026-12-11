@@ -104,10 +104,10 @@ export function normalTarget(
   };
 }
 
-// A deck's other cards (besides its one target card): at most one starting card, and as many buy,
-// sell and monthly cards as it needs. Each is its kind and, for the kinds a deck can have several
+// A deck's other cards (besides its one target card): at most one starting card and one frequency
+// card, and its buy and sell cards (one for each of their sections). Each is its kind and, for the kinds a deck can have several
 // of, its name (no two cards in a deck share one); what it does is to come.
-export type CardKind = "starting" | "buy" | "sell" | "monthly" | "risk" | "trend";
+export type CardKind = "starting" | "buy" | "sell" | "frequency" | "risk" | "trend";
 // Indicator cards (the risk and trend monitors) do nothing themselves: they watch what the deck
 // targets and report on it, for other cards' logic to use (to buy only while the price is rising,
 // say, or to hold while a fall is short-term but the long trend is up). Every deck has one of each,
@@ -119,8 +119,11 @@ export const isIndicator = (kind: CardKind) => INDICATOR_KINDS.includes(kind);
 // answers, each from a pair that can't both hold (each term's length its own: `months`):
 //  - Its direction: it rose (its change over the term at least `rise`%, positive) or fell (at most
 //    `fall`%, negative); between them, neither. Over more than a year, a year on average.
-//  - Its movement: it was stable (along the way, from where the term began, it stayed between
-//    `steady.down`% and `steady.up`%) or else it fluctuated (it went past them): one range for both.
+//  - Its movement: it was stable (its swings over the term stayed within `steady.down`% and
+//    `steady.up`%) or else it fluctuated (they went past them): one range for both. For a price, its
+//    swings are its volatility, as the CSA measures a fund's (the standard deviation of its returns),
+//    over the term's length: a steady climb or fall isn't a swing (lib/cardRun.ts). For a dividend,
+//    its change over the term.
 // The dividend's terms: the short, the latest payment against the one before; the medium, the
 // last twelve months' payments against the twelve before; the long, that yearly total's change.
 // Standard measures to start with (RISK_STANDARD; where each comes from: RiskMonitorEditor's
@@ -258,7 +261,29 @@ function monitorOf(kept: RiskMonitor | undefined): RiskMonitor {
 // A deck's two indicator cards, as cards (they are kept as settings, not among its cards).
 export const RISK_CARD_ID = -2;
 export const TREND_CARD_ID = -3;
-export type DeckCard = { id: number; kind: CardKind; name?: string; buy?: BuyNeeds };
+export type DeckCard = { id: number; kind: CardKind; name?: string; buy?: BuyNeeds; sell?: SellNeeds; frequency?: FrequencyNeeds; starting?: StartingNeeds };
+
+// The starting card: what happens as the strategy starts (`then`): it simply starts, by its first
+// ranking, to start with; or, as it runs in the Sandbox's test, with a report shown there: that
+// ranking, and how it plans to allocate the money it has to start with (no trades yet, so no trade
+// record).
+export type StartingNeeds = { then?: "silent" | "report" };
+export const startThenOf = (needs: StartingNeeds | undefined) => needs?.then ?? "silent";
+
+// The frequency card: the buy cards rank what could be bought by the deck's preferences; this card
+// says how long before that ranking is worked out afresh (`every`: a month, to start), and what
+// happens as it is (`then`): the new ranking simply takes effect, to start; or, as the strategy runs
+// in the Sandbox's test, with a report of the period just ended shown there: its ranking, its trades,
+// and each holding's share of the fund. And whether the
+// fund is reallocated then (`reallocate`): if so, what is no longer at the top of the ranking is sold
+// and the rest bought and sold to the shares the new ranking gives each, whatever its gain or loss;
+// if not, as to start, what is held stays, and only money added from then on follows the new
+// ranking. A deck has one at most.
+export type Period = "week" | "month" | "quarter" | "year";
+export type FrequencyNeeds = { every?: Period; then?: "silent" | "report"; reallocate?: boolean };
+export const everyOf = (needs: FrequencyNeeds | undefined): Period => needs?.every ?? "month";
+export const thenOf = (needs: FrequencyNeeds | undefined) => needs?.then ?? "silent";
+export const reallocates = (needs: FrequencyNeeds | undefined) => !!needs?.reallocate;
 
 // A buy card: what it buys, out of the target's range, by what the deck's indicators report. So far,
 // by risk, in key lines: each risk level of the price and of the dividend (read from the risk
@@ -295,6 +320,69 @@ export const isTrendGroup = (g: LineGroup): g is TrendGroup => g === "priceTrend
 // A trend line's term and direction.
 export const trendTermOf = (l: KeyLine) => TERMS[Math.floor(l.level / 3)];
 export const trendDirOf = (l: KeyLine) => TREND_LEVELS[l.level % 3];
+// A sell card is for one section, as a buy card is, and a deck has one of each at most:
+//  - Cut profit: sells a holding once its gain since it was bought reaches `gain`% (20 to start).
+//  - Cut loss: sells a holding once it has lost `loss`% since it was bought (−10 to start).
+//  - Long term holding: keeps a holding from ever being sold (by either of those) while it is one to
+//    hold for the long term: its dividend stable (its dividend's risk level, from the risk monitor,
+//    no higher than `dividendRisk`: low, stable over every term, to start) and its dividend worth
+//    enough against its price (its yield, the last year's dividends over today's price, at least
+//    `yieldMin`%: 3 to start). And whatever is in `keep`, by name, is never sold (none to start).
+export type SellSection = "profit" | "loss" | "hold";
+export const SELL_SECTIONS: SellSection[] = ["profit", "loss", "hold"];
+// (A listing kept by name: enough to show it as the Sandbox's chosen ones are, its badge and all.)
+export type KeptListing = { symbol: string; name: string; kind: string; color: string; mark: string };
+export type SellNeeds = {
+  section?: SellSection;
+  gain?: number;
+  loss?: number;
+  dividendRisk?: "low" | "medium";
+  yieldMin?: number;
+  keep?: KeptListing[];
+};
+export const GAIN_RANGE = { standard: 20, min: 1, max: 500, step: 1, big: 5 } as const;
+export const LOSS_RANGE = { standard: -10, min: -95, max: -1, step: 1, big: 5 } as const;
+export const YIELD_RANGE = { standard: 3, min: 0.5, max: 15, step: 0.5 } as const;
+const within = (n: unknown, r: { standard: number; min: number; max: number }) =>
+  typeof n === "number" && n >= r.min && n <= r.max ? n : r.standard;
+export const sellSectionOf = (needs: SellNeeds | undefined): SellSection => needs?.section ?? "profit";
+export const gainOf = (needs: SellNeeds | undefined) => within(needs?.gain, GAIN_RANGE);
+export const lossOf = (needs: SellNeeds | undefined) => within(needs?.loss, LOSS_RANGE);
+export const yieldMinOf = (needs: SellNeeds | undefined) => within(needs?.yieldMin, YIELD_RANGE);
+export const dividendRiskOf = (needs: SellNeeds | undefined) => needs?.dividendRisk ?? "low";
+export const keepOf = (needs: SellNeeds | undefined) => needs?.keep ?? [];
+// The sections the deck's sell cards don't have yet.
+export const freeSellSections = (cards: DeckCard[]) =>
+  SELL_SECTIONS.filter((k) => !cards.some((c) => c.kind === "sell" && sellSectionOf(c.sell) === k));
+// Whether a long term holding card keeps this one: named in its list, or its dividend stable enough
+// (`reports`: the risk monitor's) and its yield (`yieldPct`, the last year's dividends over today's
+// price, in percent; none without dividends) high enough.
+export function heldLongTerm(
+  needs: SellNeeds | undefined,
+  c: { symbol: string; reports: Reports; yieldPct: number | null },
+) {
+  if (keepOf(needs).some((k) => k.symbol === c.symbol)) return true;
+  const level = riskLevelOf(c.reports, "dividend");
+  const stable = level === "low" || (level === "medium" && dividendRiskOf(needs) === "medium");
+  return stable && c.yieldPct !== null && c.yieldPct >= yieldMinOf(needs);
+}
+// Whether the deck's sell cards sell a holding today, and which card does (its gain since it was
+// bought, `gainPct`, in percent): none while a long term holding card keeps it; else cut loss at its
+// loss or past it, cut profit at its gain or past it.
+export function sellDecision(
+  cards: DeckCard[],
+  c: { symbol: string; gainPct: number; reports: Reports; yieldPct: number | null },
+): DeckCard | null {
+  const sells = cards.filter((k) => k.kind === "sell");
+  const of = (s: SellSection) => sells.find((k) => sellSectionOf(k.sell) === s);
+  const hold = of("hold");
+  if (hold && heldLongTerm(hold.sell, c)) return null;
+  const loss = of("loss");
+  if (loss && c.gainPct <= lossOf(loss.sell)) return loss;
+  const profit = of("profit");
+  if (profit && c.gainPct >= gainOf(profit.sell)) return profit;
+  return null;
+}
 // A buy card is for one section at a time (`section`; a card from before there were sections is
 // for its risk preference). The others count for nothing: a card not for its risk preference buys
 // regardless of risk.
@@ -422,16 +510,17 @@ const tableLines = (group: TrendGroup, { first, avoid }: { first: number[]; avoi
   const rest = Array.from({ length: 9 }, (_, l) => l).filter((l) => !first.includes(l) && !avoid.includes(l));
   return { order: [...first, ...rest].map(id), avoid: avoid.map(id) };
 };
-const setTable = (needs: BuyNeeds, group: TrendGroup, lines: { order: string[]; avoid: string[] }): BuyNeeds => {
-  const mine = (id: string) => id.startsWith(`${group}:`);
+const setTable = (needs: BuyNeeds, group: LineGroup | LineGroup[], lines: { order: string[]; avoid: string[] }): BuyNeeds => {
+  const groups = Array.isArray(group) ? group : [group];
+  const mine = (id: string) => groups.some((g) => id.startsWith(`${g}:`));
   return {
     ...needs,
     order: [...lines.order, ...(needs.order ?? []).filter((id) => !mine(id))],
     avoid: [...(needs.avoid ?? []).filter((id) => !mine(id)), ...lines.avoid],
   };
 };
-const tableIs = (needs: BuyNeeds, group: TrendGroup, want: { order: string[]; avoid: string[] }) => {
-  const lines = keyLinesOf(needs, [group]);
+const tableIs = (needs: BuyNeeds, group: LineGroup | LineGroup[], want: { order: string[]; avoid: string[] }) => {
+  const lines = keyLinesOf(needs, Array.isArray(group) ? group : [group]);
   const order = lines.filter((l) => !l.avoided).map((l) => l.line.id);
   const avoided = lines.filter((l) => l.avoided).map((l) => l.line.id).sort();
   return want.order.join() === order.join() && [...want.avoid].sort().join() === avoided.join();
@@ -448,6 +537,17 @@ export const withStableDividend = (needs: BuyNeeds) => ({
 });
 export const isStableDividend = (needs: BuyNeeds) =>
   !!needs.dividendTrend && tableIs(needs, "dividendTrend", tableLines("dividendTrend", STABLE_DIVIDEND));
+// A risk preference card's preset, risk averse, one for each of its tables: the key lines' (low risk
+// first, price then dividend, then medium; high avoided), and the CSA's (low, then low to medium,
+// then medium; medium to high and high avoided).
+export type RiskTable = "risk" | "csa";
+const RISK_AVERSE: Record<RiskTable, { order: string[]; avoid: string[] }> = {
+  risk: { order: ["price:0", "dividend:0", "price:1", "dividend:1"], avoid: ["price:2", "dividend:2"] },
+  csa: { order: ["csa:0", "csa:1", "csa:2"], avoid: ["csa:3", "csa:4"] },
+};
+const RISK_TABLE_GROUPS: Record<RiskTable, LineGroup[]> = { risk: ["price", "dividend"], csa: ["csa"] };
+export const withRiskAverse = (needs: BuyNeeds, table: RiskTable) => setTable(needs, RISK_TABLE_GROUPS[table], RISK_AVERSE[table]);
+export const isRiskAverse = (needs: BuyNeeds, table: RiskTable) => tableIs(needs, RISK_TABLE_GROUPS[table], RISK_AVERSE[table]);
 
 // What the risk monitor reports for one stock or ETF, over each term (null: not known, as a fund
 // without dividends).
@@ -519,7 +619,7 @@ const NOUN: Record<CardKind, string> = {
   starting: "starting card",
   buy: "buy card",
   sell: "sell card",
-  monthly: "monthly card",
+  frequency: "frequency card",
   risk: "risk monitor",
   trend: "trend monitor",
 };
@@ -544,13 +644,17 @@ export function nameProblem(name: string, cards: DeckCard[], self?: number) {
     return "Another card in this deck has that name.";
   return null;
 }
-// Whether a card of this kind can be added: a deck has one starting card at most, and its
-// indicators always (never added).
+// Whether a card of this kind can be added: a deck has one starting card and one frequency card at
+// most, one buy card
+// and one sell card for each of their sections (so none once every section has one), and its indicators always (never added).
 export const canAdd = (cards: DeckCard[], kind: CardKind) =>
   isIndicator(kind)
     ? false
-    : kind !== "starting" || !cards.some((c) => c.kind === kind);
-// (Buy cards can always be started: with every section taken, the new one has none to choose.)
+    : kind === "buy"
+      ? freeSections(cards).length > 0
+      : kind === "sell"
+        ? freeSellSections(cards).length > 0
+        : (kind !== "starting" && kind !== "frequency") || !cards.some((c) => c.kind === kind);
 // A deck's own cards (its action cards: any indicator kept among them before is left out).
 export const deckCards = (s: Strategy) => (s.cards ?? []).filter((c) => !isIndicator(c.kind));
 // How many cards a deck holds: its action cards, its target card if it has one, and its two
@@ -896,12 +1000,17 @@ export function markSample() {
   } catch {}
 }
 
+// A deck kept from before the monthly card became the frequency card, its monthly cards made so.
+export const withFrequency = (d: Strategy): Strategy =>
+  (d.cards ?? []).some((c) => (c.kind as string) === "monthly")
+    ? { ...d, cards: d.cards!.map((c) => ((c.kind as string) === "monthly" ? { ...c, kind: "frequency" as const } : c)) }
+    : d;
 // The decks kept in this browser (the ETF sample, at least). Signed out: the ETF sample alone.
 export function loadDecks(signedIn = true): Strategy[] {
   if (!signedIn) return [etfSample()];
   try {
     const kept = JSON.parse(localStorage.getItem(STORE) ?? "null") as Saved | null;
-    return withSample((kept?.decks ?? []).map(withBack));
+    return withSample((kept?.decks ?? []).map(withBack).map(withFrequency));
   } catch {
     return [etfSample()];
   }

@@ -9,13 +9,17 @@ import DeckPile, { cardColor, DECK_H, DECK_W, deckBack } from "@/components/Deck
 import DeckBackPicker from "@/components/DeckBackPicker";
 import { FilterMenu } from "@/components/PickBoard";
 import Popup from "@/components/Popup";
+import FadeText from "@/components/FadeText";
+import SearchBox from "@/components/SearchBox";
+import DiamondLoader from "@/components/DiamondLoader";
+import { getChooserPreview } from "@/app/actions/sandbox";
 import SlideTabs from "@/components/SlideTabs";
 import { LeaveCard } from "@/components/LeaveGuard";
 import { POPUP_OUT_MS } from "@/lib/popup";
 import { FADE_MS } from "@/lib/motion";
 import { NAICS_GROUPS } from "@/lib/naics";
 import { MIN_MONTHS, RISK_LEVELS as CSA_LEVELS, RISK_YEARS } from "@/lib/risk";
-import { KINDS as BADGE_KINDS } from "@/lib/kinds";
+import { badgeLook, KINDS as BADGE_KINDS } from "@/lib/kinds";
 import KindMark from "@/components/KindMark";
 import {
   AmountMark,
@@ -86,6 +90,8 @@ import {
   withTrendPreset,
   trendPresetOf,
   withStableDividend,
+  withRiskAverse,
+  isRiskAverse,
   isStableDividend,
   type TrendPreset,
   BUY_SECTIONS,
@@ -100,6 +106,28 @@ import {
   portionsOf,
   type PortfolioPlan,
   type BuySection,
+  type SellSection,
+  type FrequencyNeeds,
+  type Period,
+  everyOf,
+  thenOf,
+  reallocates,
+  withFrequency,
+  type StartingNeeds,
+  startThenOf,
+  type SellNeeds,
+  type KeptListing,
+  SELL_SECTIONS,
+  sellSectionOf,
+  freeSellSections,
+  gainOf,
+  lossOf,
+  yieldMinOf,
+  dividendRiskOf,
+  keepOf,
+  GAIN_RANGE,
+  LOSS_RANGE,
+  YIELD_RANGE,
   keyLinesOf,
   RISK_GROUPS,
   type Action,
@@ -107,7 +135,30 @@ import {
   type Saved,
   type Strategy,
 } from "@/lib/strategy";
-import { button, field, FOCUS_RING, SECTION_TITLE, LABEL as UI_LABEL, PANEL_TITLE, REMOVE_ARMED, REMOVE_BUTTON, CARD_COMPACT, TAG, TAG_SHAPE, CARD_SLOT, LINK_TEXT } from "@/lib/ui";
+import {
+  button,
+  CARD_COMPACT,
+  CARD_SLOT,
+  CHIP,
+  CHIP_ALL,
+  EMPTY_STATE,
+  field,
+  FOCUS_RING,
+  LABEL,
+  LINK_TEXT,
+  NOTE,
+  optionMark,
+  optionTile,
+  PANEL_TITLE,
+  QUIET_BUTTON,
+  REMOVE_ARMED,
+  REMOVE_BUTTON,
+  SECTION_TITLE,
+  STEP_BUTTON,
+  STEPPER,
+  TAG,
+  TAG_SHAPE,
+} from "@/lib/ui";
 
 // The Strategies page's builder (app/strategy/page.tsx). For now, only making decks and designing
 // them: each strategy is a deck, on the shelf at the top, the decks kept face down (DeckBack, in
@@ -151,7 +202,6 @@ const ruleName = (r: Rule, i: number) => r.name.trim() || `Card ${i + 1}`;
 
 // The site's fields and labels (lib/ui.ts).
 const FIELD = field("sm");
-const LABEL = UI_LABEL;
 
 // Signed out (`preview`): the ETF sample alone, to look through and try, but nothing is kept and
 // no other deck can be made.
@@ -160,6 +210,8 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
   const [loaded, setLoaded] = useState(false);
   // Asking before a deck is thrown away.
   const [deleting, setDeleting] = useState(false);
+  // The deck just added, rising in on the shelf (the others, there already, stay still).
+  const [addedDeck, setAddedDeck] = useState<number | null>(null);
   // Whether the deck designs' pop-up is up.
   const [designing, setDesigning] = useState(false);
   // The kind of card open (none: the layout of them all), and the card chosen to edit in it.
@@ -198,10 +250,19 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
   const [draftName, setDraftName] = useState("");
   // (A buy card being made: what it buys so far, from nothing asked.)
   const [draftBuy, setDraftBuy] = useState<BuyNeeds>({});
+  // (A sell card being made: its section so far.)
+  const [draftSell, setDraftSell] = useState<SellNeeds>({});
+  // (A buy or sell card being made with no free section chosen.)
+  const draftSectionProblem = (cards: DeckCard[]) =>
+    (draft === "buy" && !(draftBuy.section && freeSections(cards).includes(draftBuy.section))) ||
+    (draft === "sell" && !(draftSell.section && freeSellSections(cards).includes(draftSell.section)))
+      ? "No section chosen"
+      : null;
   const startDraft = (kind: CardKind | "target") =>
     guard(() => {
       setDraftTarget(DEFAULT_TARGET);
       setDraftBuy(kind === "buy" ? { section: freeSections(deck?.cards ?? [])[0] } : {});
+      setDraftSell(kind === "sell" ? { section: freeSellSections(deck?.cards ?? [])[0] } : {});
       if (kind !== "target") setDraftName(freshName(deck?.cards ?? [], kind));
       setDraft(kind);
     });
@@ -258,7 +319,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
     const frame = requestAnimationFrame(() => {
       try {
         const stored = JSON.parse(localStorage.getItem(STORE) ?? "null") as Saved | null;
-        const kept = stored && { ...stored, decks: stored.decks.map(withBack) };
+        const kept = stored && { ...stored, decks: stored.decks.map(withBack).map(withFrequency) };
         const draft = JSON.parse(localStorage.getItem(OLD_STORE) ?? "null") as Omit<Strategy, "id"> | null;
         const ids = (d: Strategy[]) =>
           d.flatMap((s) => [
@@ -307,6 +368,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
     });
   const addDeck = (d: Strategy) => {
     setDeleting(false);
+    setAddedDeck(d.id);
     setSaved((s) => ({
       decks: [...s.decks, d],
       open: d.id,
@@ -324,18 +386,19 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
       return;
     }
     if (named(draft) && nameProblem(draftName, deck?.cards ?? [])) return;
-    if (draft === "buy" && !(draftBuy.section && freeSections(deck?.cards ?? []).includes(draftBuy.section))) return;
+    if (draftSectionProblem(deck?.cards ?? [])) return;
     const card: DeckCard = {
       id: next++,
       kind: draft,
       ...(named(draft) ? { name: draftName.trim() } : {}),
       ...(draft === "buy" ? { buy: draftBuy } : {}),
+      ...(draft === "sell" ? { sell: draftSell } : {}),
     };
     setDeck((d) => (canAdd(d.cards ?? [], draft) ? { ...d, cards: [...(d.cards ?? []), card] } : d));
     setDraft(null);
     setChosen(card.id);
-    // (A buy card goes straight on to its section, to be set up: it is already kept.)
-    if (draft !== "buy") setSavedNote(cardName(card));
+    // (A buy or sell card goes straight on to its section, to be set up: it is already kept.)
+    if (draft !== "buy" && draft !== "sell") setSavedNote(cardName(card));
   };
 
   const renameCard = (id: number, name: string) =>
@@ -371,12 +434,14 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
     <div className="space-y-6">
       {/* The shelf: every deck kept, and room for a new one. */}
       <section className={`rise-in relative z-20 ${CARD_COMPACT}`}>
-        <p className={`${PANEL_TITLE}`}>
+        <h2 className={SECTION_TITLE}>
           Your decks · {saved.decks.length}
-        </p>
+        </h2>
         <div className="mt-4 flex flex-wrap gap-x-6 gap-y-5">
           {saved.decks.map((d) => (
-            <DeckPile key={d.id} deck={d} open={d.id === deck.id} onOpen={() => openDeck(d.id)} />
+            <div key={d.id} className={d.id === addedDeck ? "rise-in" : undefined}>
+              <DeckPile deck={d} open={d.id === deck.id} onOpen={() => openDeck(d.id)} />
+            </div>
           ))}
           {/* Room for another. */}
           {!preview && <NewDeckTile label="New deck" onClick={() => addDeck(newDeck({ palette: "red" }))} />}
@@ -433,7 +498,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                   onBlur={() => setDeleting(false)}
                   className={`-mt-1 shrink-0 ${REMOVE_BUTTON} ${deleting ? REMOVE_ARMED : ""}`}
                 >
-                  {deleting ? "Click again to delete" : "Delete deck"}
+                  <FadeText inline text={deleting ? "Click again to delete" : "Delete deck"} />
                 </button>
               )}
             </div>
@@ -469,7 +534,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
             <DeckDesign value={{ back: deckBack(deck) }}>
               {view === null ? (
                 <div key="layout" className={viewLeaving ? "view-out" : "view-in"}>
-                  <p className={PANEL_TITLE}>Cards · {cardCount(deck)}</p>
+                  <h2 className={SECTION_TITLE}>Cards · {cardCount(deck)}</h2>
                   {(
                     [
                       ["Action cards", "What the strategy does, and what it invests in.", ACTION_ROW],
@@ -500,25 +565,13 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                                       kind={kind}
                                       color={color}
                                       rank={kind === "buy" ? "0" : undefined}
-                                      section={kind === "buy" && ofKind[0] ? sectionOf(ofKind[0].buy) : undefined}
+                                      section={ofKind[0] ? sectionOfCard(ofKind[0]) : undefined}
                                     />
                                   </CardStack>
                                 ) : (
                                   <MissingSlot kind={kind} />
                                 )}
                               </button>
-                              {/* Several of a kind: each one's name, in the order made (a buy card's
-                                  with its number). */}
-                              {ofKind.length > 1 && (
-                                <ol className="space-y-0.5 text-[11px] leading-tight text-slate-500" style={{ maxWidth: CARD_W + 10 }}>
-                                  {ofKind.map((c, i) => (
-                                    <li key={c.id} className="flex gap-1.5">
-                                      {kind === "buy" && <span className="tabular-nums font-semibold text-slate-400">{i}</span>}
-                                      <span className="min-w-0 truncate">{cardName(c)}</span>
-                                    </li>
-                                  ))}
-                                </ol>
-                              )}
                             </section>
                           );
                         })}
@@ -535,9 +588,9 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                       </svg>
                       All cards
                     </button>
-                    <p className={PANEL_TITLE}>
+                    <h2 className={SECTION_TITLE}>
                       {kindInfo(view).label} · {view === "target" ? (target ? 1 : 0) : indicatorId !== null ? 1 : viewCards.length}
-                    </p>
+                    </h2>
                   </div>
                   <div className="mt-6 flex flex-wrap items-start gap-3">
                     {indicatorId !== null ? (
@@ -565,7 +618,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                         </div>
                       ) : (
                         <div>
-                          <AddCardSlot label="Target" onAdd={() => startDraft("target")} />
+                          <AddCardSlot onAdd={() => startDraft("target")} />
                         </div>
                       )
                     ) : (
@@ -586,7 +639,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                                   color={color}
                                   on={!draft && c.id === editing?.id}
                                   rank={view === "buy" ? String(i) : undefined}
-                                  section={view === "buy" ? sectionOf(c.buy) : undefined}
+                                  section={sectionOfCard(c)}
                                 />
                               </button>
                             </div>
@@ -598,20 +651,24 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                           <div className="rise-in">
                             <CardFace label={named(view) ? draftName.trim() || "Unnamed" : cardName({ id: 0, kind: view })} kind={view} color={color} on tag="Initializing" faded
                               rank={view === "buy" ? String(viewCards.length) : undefined}
-                              section={view === "buy" ? draftBuy.section : undefined}
+                              section={view === "buy" ? draftBuy.section : view === "sell" ? draftSell.section : undefined}
                             />
                           </div>
+                        ) : canAdd(cards, view) ? (
+                          <div>
+                            <AddCardSlot onAdd={() => startDraft(view)} />
+                          </div>
                         ) : (
-                          canAdd(cards, view) && (
-                            <div>
-                              <AddCardSlot label={KINDS[view].label} onAdd={() => startDraft(view)} />
-                            </div>
+                          (view === "buy" || view === "sell") && (
+                            <p className="text-fade-in basis-full text-sm text-slate-500">
+                              All cards used. Discard a card to create a new one.
+                            </p>
                           )
                         )}
                       </>
                     )}
                   </div>
-                  <div key={draft ? "draft" : editing ? editing.id : view} className="text-fade-in mt-6 border-t border-slate-100 pt-6">
+                  <div key={draft ? "draft" : editing ? editing.id : view} className="view-in mt-6 border-t border-slate-100 pt-6 empty:hidden">
                     {draft === "target" ? (
                       <DraftEditor label="Target" onSave={saveDraft} onDiscard={() => setDraft(null)}>
                         <TargetEditor
@@ -623,13 +680,10 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                       <DraftEditor
                         label={KINDS[draft].label}
                         onSave={saveDraft}
-                        saveLabel={draft === "buy" ? "Confirm and continue" : undefined}
+                        saveLabel={draft === "buy" || draft === "sell" ? "Continue" : undefined}
                         onDiscard={() => setDraft(null)}
                         problem={
-                          (named(draft) ? nameProblem(draftName, cards) : null) ??
-                          (draft === "buy" && !(draftBuy.section && freeSections(cards).includes(draftBuy.section))
-                            ? "No section chosen"
-                            : null)
+                          (named(draft) ? nameProblem(draftName, cards) : null) ?? draftSectionProblem(cards)
                         }
                         name={
                           named(draft) ? <NameField value={draftName} onChange={setDraftName} problem={nameProblem(draftName, cards)} /> : null
@@ -637,11 +691,21 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                       >
                         {draft === "buy" ? (
                           <SectionPicker
+                            sections={BUY_SECTIONS}
                             value={draftBuy.section ?? null}
                             made={Object.fromEntries(
                               cards.filter((c) => c.kind === "buy").map((c) => [sectionOf(c.buy), cardName(c)]),
                             )}
                             onChange={(section) => setDraftBuy({ section })}
+                          />
+                        ) : draft === "sell" ? (
+                          <SectionPicker
+                            sections={SELL_SECTIONS}
+                            value={draftSell.section ?? null}
+                            made={Object.fromEntries(
+                              cards.filter((c) => c.kind === "sell").map((c) => [sellSectionOf(c.sell), cardName(c)]),
+                            )}
+                            onChange={(section) => setDraftSell({ section })}
                           />
                         ) : null}
                       </DraftEditor>
@@ -662,14 +726,10 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                           <TargetEditor target={target} onTarget={(change) => set({ target: { ...target, ...change } })} />
                           <DiscardCardButton onDiscard={() => setDiscarding({ id: TARGET_ID, name: "Range of Application" })} />
                         </>
-                      ) : target ? (
-                        <p className="text-sm text-slate-500">Click the card above to edit it.</p>
-                      ) : (
-                        <p className="text-sm text-slate-500">No target card yet. Add one above.</p>
-                      )
+                      ) : null
                     ) : editing ? (
                       <section aria-label={`${cardName(editing)}`}>
-                        <p className={LABEL}>{KINDS[view].label}</p>
+                        {view !== "buy" && view !== "sell" && view !== "frequency" && view !== "starting" && <p className={LABEL}>{KINDS[view].label}</p>}
                         {named(view) && (
                           <KeptName
                             key={editing.id}
@@ -688,13 +748,19 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                             onOpenTarget={openTarget}
                             onChange={(buy) => updateCard(editing.id, { buy })}
                           />
+                        ) : view === "sell" ? (
+                          <SellCardEditor needs={editing.sell ?? {}} onChange={(sell) => updateCard(editing.id, { sell })} />
+                        ) : view === "starting" ? (
+                          <StartingCardEditor needs={editing.starting ?? {}} onChange={(starting) => updateCard(editing.id, { starting })} />
+                        ) : view === "frequency" ? (
+                          <FrequencyCardEditor needs={editing.frequency ?? {}} onChange={(frequency) => updateCard(editing.id, { frequency })} />
                         ) : (
                           <p className="mt-3 text-sm text-slate-500">What this card does is coming soon.</p>
                         )}
                         <DiscardCardButton
                           onDiscard={() => setDiscarding({ id: editing.id, name: cardName(editing) })}
                           onSave={
-                            view === "buy"
+                            view === "buy" || view === "sell"
                               ? () => {
                                   setSavedNote(cardName(editing));
                                   setChosen(null);
@@ -703,13 +769,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                           }
                         />
                       </section>
-                    ) : viewCards.length ? (
-                      <p className="text-sm text-slate-500">Click a card above to edit it.</p>
-                    ) : (
-                      <p className="text-sm text-slate-500">
-                        No {KINDS[view].label.toLowerCase()} cards yet. Add one above.
-                      </p>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               )}
@@ -739,13 +799,13 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
 }
 
 // The kinds of card a deck can add, in their order on the table: its starting card, then its buy,
-// sell and monthly cards. (Its target card, always there, comes last.) Each with its name and mark.
+// sell and frequency cards. (Its target card, always there, comes last.) Each with its name and mark.
 type MarkComponent = (props: { className?: string }) => React.ReactNode;
 const KINDS: Record<CardKind, { label: string; Mark: MarkComponent }> = {
   starting: { label: "Starting", Mark: StartFlagMark },
   buy: { label: "Buy", Mark: BuyMark },
   sell: { label: "Sell", Mark: SellMark },
-  monthly: { label: "Monthly", Mark: MonthMark },
+  frequency: { label: "Frequency", Mark: MonthMark },
   risk: { label: "Risk monitor", Mark: RiskMark },
   trend: { label: "Trend monitor", Mark: TrendMark },
 };
@@ -758,7 +818,7 @@ const TARGET_ID = -1;
 // A kind's name and mark, the target's included.
 const kindInfo = (kind: CardKind | "target") => (kind === "target" ? { label: "Target", Mark: TargetMark } : KINDS[kind]);
 // The way back from a kind to the layout.
-const BACK_BUTTON = `flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`;
+const BACK_BUTTON = QUIET_BUTTON;
 
 // A card, in the style of the old rule cards: white, edged in the deck's colour, its kind's letter
 // over the deck's suit in two corners (top left, and bottom right turned over, as a playing card's
@@ -778,8 +838,8 @@ function CardFace({
   kind: CardKind | "target";
   // (Its corners' figure, where not its kind's: a buy card's number, from 0 in the order made.)
   rank?: string;
-  // (A buy card's section: its mark and short name, under its name.)
-  section?: BuySection;
+  // (A buy or sell card's section: its mark and short name, under its name.)
+  section?: CardSection;
   color: string;
   on?: boolean;
   tag?: string;
@@ -833,7 +893,7 @@ function CardFace({
             (() => {
               const Mark = SECTION_MARK[section];
               return (
-                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-700">
+                <span className={`${TAG_SHAPE} gap-1 bg-slate-100 text-slate-700`}>
                   <Mark className="size-2.5" />
                   {SECTION_SHORT[section]}
                 </span>
@@ -902,7 +962,7 @@ function DiscardCardButton({ onDiscard, onSave }: { onDiscard: () => void; onSav
     <div className={`mt-6 flex items-center border-t border-slate-100 pt-4 ${onSave ? "justify-between" : "justify-end"}`}>
       {onSave && (
         <button type="button" onClick={onSave} className={button("primary")}>
-          Confirm and save
+          Save
         </button>
       )}
       <button type="button" onClick={onDiscard} className={REMOVE_BUTTON}>
@@ -955,7 +1015,7 @@ function DraftEditor({
   onDiscard,
   name,
   problem = null,
-  saveLabel = "Confirm and save",
+  saveLabel = "Save",
   children,
 }: {
   label: string;
@@ -968,18 +1028,8 @@ function DraftEditor({
 }) {
   return (
     <section aria-label={`New ${label.toLowerCase()} card`}>
-      <p className={LABEL}>Initializing {label.toLowerCase()} card</p>
-      <p className="mt-1 text-sm text-slate-600">
-        Not in the deck yet. Set it up, then confirm to add it; leaving it first discards it.
-      </p>
-      {name && <div className="mt-4">{name}</div>}
-      <div className="mt-4">
-        {children || (
-          <p className="rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
-            Conditions are coming soon.
-          </p>
-        )}
-      </div>
+      {name && <div>{name}</div>}
+      {children && <div className={name ? "mt-4" : undefined}>{children}</div>}
       <div className="mt-5 flex flex-wrap gap-2">
         <button type="button" onClick={onSave} disabled={!!problem} className={button("primary")}>
           {saveLabel}
@@ -1108,7 +1158,7 @@ function MissingSlot({
 }
 
 // Over each kind's place: whether the deck has it. Has it: a small green check, its name and how
-// many. Missing: an amber dot and "Missing", so it stands out (an indicator, being optional: a
+// many. Missing: an amber "!" (and "missing" for screen readers), so it stands out (an indicator, being optional: a
 // grey dot and "None yet").
 function KindStatus({
   label,
@@ -1126,7 +1176,7 @@ function KindStatus({
   if (!has && optional)
     return (
       <p className="flex h-5 items-center gap-1.5 text-[11px] font-semibold text-slate-500">
-        <span aria-hidden className="size-2 rounded-full bg-slate-300" />
+        <span aria-hidden className="size-3.5 shrink-0 rounded-full bg-slate-300" />
         {label}
         <span className="font-normal text-slate-400">· {soon ? "Coming soon" : "None yet"}</span>
       </p>
@@ -1138,34 +1188,39 @@ function KindStatus({
       }`}
     >
       {has ? (
-        <svg aria-hidden viewBox="0 0 12 12" className="size-3.5 rounded-full bg-emerald-500 p-0.5 text-white">
+        <svg aria-hidden viewBox="0 0 12 12" className="size-3.5 shrink-0 rounded-full bg-emerald-500 p-0.5 text-white">
           <path d="M3 6.2 5 8.2 9 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       ) : (
-        <span aria-hidden className="size-2 rounded-full bg-amber-500 ring-2 ring-amber-100" />
+        <svg aria-hidden viewBox="0 0 12 12" className="size-3.5 shrink-0 rounded-full bg-amber-500 p-0.5 text-white">
+          <path d="M6 3.2v3.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="6" cy="8.9" r="0.95" fill="currentColor" />
+        </svg>
       )}
       {label}
-      <span className={has ? "font-normal text-slate-400" : "font-normal"}>
-        {has ? (count > 1 ? `· ${count}` : "") : "· Missing"}
-      </span>
+      {has ? (
+        count > 1 && <span className="font-normal text-slate-400">· {count}</span>
+      ) : (
+        <span className="sr-only">, missing</span>
+      )}
     </p>
   );
 }
 
 // Each kind's letter in its card's corners (the target's: 0, for now; a buy card's, its number instead), and its word on its tag.
-const CORNER: Record<CardKind, string> = { starting: "S", buy: "B", sell: "S", monthly: "M", risk: "R", trend: "T" };
+const CORNER: Record<CardKind, string> = { starting: "S", buy: "B", sell: "S", frequency: "F", risk: "R", trend: "T" };
 const KIND_WORD: Record<CardKind | "target", string> = {
   starting: "Start",
   buy: "Buy",
   sell: "Sell",
-  monthly: "Monthly",
+  frequency: "Frequency",
   target: "Target",
   risk: "Risk",
   trend: "Trend",
 };
 
 // Room for another card of the kind open: a dashed slot, to add one.
-function AddCardSlot({ label, onAdd }: { label: string; onAdd: () => void }) {
+function AddCardSlot({ onAdd }: { onAdd: () => void }) {
   return (
     <button
       type="button"
@@ -1174,7 +1229,7 @@ function AddCardSlot({ label, onAdd }: { label: string; onAdd: () => void }) {
       style={{ width: CARD_W, height: CARD_H }}
     >
       <PlusMark className="mx-auto size-4" />
-      <span className="text-xs font-semibold">Add a {label.toLowerCase()}{label.endsWith("monitor") ? "" : " card"}</span>
+      <span className="text-xs font-semibold">New Card</span>
     </button>
   );
 }
@@ -1184,10 +1239,6 @@ function AddCardSlot({ label, onAdd }: { label: string; onAdd: () => void }) {
 // they hold, Mixed (any) to start with.
 function TargetEditor({ target, onTarget }: { target: Target; onTarget: (change: Partial<Target>) => void }) {
   const companies = target.kind === "companies";
-  const chip = (on: boolean) =>
-    `rounded-full border px-3 py-1 text-sm transition-[background-color,border-color,color] duration-300 ${FOCUS_RING} ${
-      on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-slate-50 text-slate-400 hover:border-slate-300 hover:text-slate-600"
-    }`;
   return (
     <section aria-label="Target card">
       <p className="text-sm text-slate-600">What this strategy invests in.</p>
@@ -1199,7 +1250,7 @@ function TargetEditor({ target, onTarget }: { target: Target; onTarget: (change:
           options={TARGET_KINDS}
         />
       </div>
-      <div key={target.kind} className="text-fade-in mt-4">
+      <div key={target.kind} className="view-in mt-4">
         {companies ? (
           <LegendPicker
             naics={target.sectors}
@@ -1210,18 +1261,13 @@ function TargetEditor({ target, onTarget }: { target: Target; onTarget: (change:
         ) : (
           <>
             <p className={LABEL}>ETFs that hold</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {(Object.keys(ETF_HOLDINGS) as EtfHolding[]).map((h) => (
-                <button
-                  key={h}
-                  type="button"
-                  aria-pressed={target.holding === h}
-                  onClick={() => onTarget({ holding: h })}
-                  className={chip(target.holding === h)}
-                >
-                  {ETF_HOLDINGS[h]}
-                </button>
-              ))}
+            <div className="mt-2 flex">
+              <SlideTabs
+                label="ETFs that hold"
+                value={target.holding}
+                onChange={(holding) => onTarget({ holding })}
+                options={(Object.keys(ETF_HOLDINGS) as EtfHolding[]).map((h) => ({ value: h, label: ETF_HOLDINGS[h] }))}
+              />
             </div>
           </>
         )}
@@ -1436,7 +1482,7 @@ function RiskMonitorEditor({
       <div key={`${asset}-${measure}-${term}`} className={`${switching ? "view-out" : "view-in"} mt-5 max-w-2xl`}>
         {/* How long the term is: a heading (its reset at its end), then its length. */}
         <div className="flex min-h-6 flex-wrap items-center gap-x-2 text-xs">
-          <span className="font-semibold uppercase tracking-wide text-slate-900">Length</span>
+          <span className={PANEL_TITLE}>Length</span>
           <InfoButton onClick={() => setWhy("length")} />
           <span className="ml-auto">
             <ResetButton
@@ -1455,7 +1501,7 @@ function RiskMonitorEditor({
             </>
           ) : (
             // (A dividend's: fixed to the standard, its payment schedule's; locked, and said so.)
-            <span className="inline-flex h-7 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 pl-2 pr-1 text-xs font-semibold text-slate-900 shadow-sm">
+            <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 pl-2 pr-1 text-xs font-semibold text-slate-900 shadow-sm">
               <svg aria-hidden viewBox="0 0 12 12" className="size-3 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
                 <rect x="2.5" y="5.5" width="7" height="5" rx="1.2" />
                 <path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" />
@@ -1534,16 +1580,16 @@ function RiskMonitorEditor({
             <>
           <li className={ANSWER_ROW}>
             <Answer word="Stable" level />
-            Along the way, it stayed between
+            Its swings stayed within
             <SignedFigure value={f.steady.down} sign={-1} label="Stable from" onChange={(down) => setFigures({ steady: { ...f.steady, down } })} />
             and
             <SignedFigure value={f.steady.up} sign={1} label="Stable to" onChange={(up) => setFigures({ steady: { ...f.steady, up } })} />
           </li>
           <li className={ANSWER_ROW}>
             <Answer word="Fluctuate" />
-            Along the way, it went below
+            Its swings went past
             <SignedFigure value={f.steady.down} sign={-1} label="Fluctuate below" onChange={(down) => setFigures({ steady: { ...f.steady, down } })} />
-            or above
+            or
             <SignedFigure value={f.steady.up} sign={1} label="Fluctuate above" onChange={(up) => setFigures({ steady: { ...f.steady, up } })} />
           </li>
             </>
@@ -1552,6 +1598,365 @@ function RiskMonitorEditor({
         )}
       </div>
     </section>
+  );
+}
+
+// A starting card's editor: what happens as the strategy starts; what it means in a pop-up.
+const START_THEN = [
+  { value: "silent", label: "Silently" },
+  { value: "report", label: "With a report" },
+] as const;
+function StartingCardEditor({ needs, onChange }: { needs: StartingNeeds; onChange: (needs: StartingNeeds) => void }) {
+  const [notes, setNotes] = useState(false);
+  return (
+    <section aria-label="Starting card" className="max-w-3xl">
+      {notes && <StartingNotes onClose={() => setNotes(false)} />}
+      <div className="flex items-center gap-2">
+        <p className={LABEL}>When it starts</p>
+        <InfoButton text="What's this?" onClick={() => setNotes(true)} />
+      </div>
+      <div className="mt-2 flex">
+        <SlideTabs label="When it starts" value={startThenOf(needs)} onChange={(then) => onChange({ ...needs, then })} options={START_THEN} />
+      </div>
+    </section>
+  );
+}
+function StartingNotes({ onClose }: { onClose: () => void }) {
+  const [leaving, setLeaving] = useState(false);
+  const ok = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    if (leaving) return;
+    setLeaving(true);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(onClose, calm ? 0 : POPUP_OUT_MS);
+  };
+  const b = (text: string) => <span className="font-semibold text-slate-900">{text}</span>;
+  return (
+    <Popup label="The starting card" leaving={leaving} onClose={close} initialFocus={ok} className="w-full max-w-lg p-6">
+      <p className={LABEL}>Starting</p>
+      <p className={`mt-1 ${SECTION_TITLE}`}>Starting the strategy</p>
+      <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-600">
+        <p>
+          {b("As the strategy starts,")}{" "}the buy cards rank what could be bought for the first time, and the strategy
+          plans how to put the money it has to work.
+        </p>
+        <p>
+          {b("Silently:")}{" "}it simply starts.
+        </p>
+        <p>
+          {b("With a report:")}{" "}when the strategy runs in the Sandbox, it first shows a report: its starting ranking,
+          and how it plans to allocate the money available. No trades have been made yet, so there is no trade record.
+        </p>
+      </div>
+      <div className="mt-5 flex justify-end">
+        <button ref={ok} type="button" onClick={close} className={button("primary")}>
+          Got it
+        </button>
+      </div>
+    </Popup>
+  );
+}
+
+// A frequency card's editor: how long before the ranking is updated, and what happens as it is; what
+// the card does in a pop-up.
+const EVERY: { value: Period; label: string }[] = [
+  { value: "week", label: "Weekly" },
+  { value: "month", label: "Monthly" },
+  { value: "quarter", label: "Quarterly" },
+  { value: "year", label: "Yearly" },
+];
+const THEN = [
+  { value: "silent", label: "Silently" },
+  { value: "report", label: "With a report" },
+] as const;
+const REALLOCATE = [
+  { value: "no", label: "Only new money" },
+  { value: "yes", label: "Reallocate all" },
+] as const;
+function FrequencyCardEditor({ needs, onChange }: { needs: FrequencyNeeds; onChange: (needs: FrequencyNeeds) => void }) {
+  const [notes, setNotes] = useState(false);
+  return (
+    <section aria-label="Frequency card" className="mt-5 max-w-3xl">
+      {notes && <FrequencyNotes onClose={() => setNotes(false)} />}
+      <div className="flex items-center gap-2">
+        <p className={LABEL}>Update the ranking</p>
+        <InfoButton text="What's this?" onClick={() => setNotes(true)} />
+      </div>
+      <div className="mt-2 flex">
+        <SlideTabs label="Update the ranking" value={everyOf(needs)} onChange={(every) => onChange({ ...needs, every })} options={EVERY} />
+      </div>
+      <p className={`mt-6 ${LABEL}`}>When it updates</p>
+      <div className="mt-2 flex">
+        <SlideTabs label="When it updates" value={thenOf(needs)} onChange={(then) => onChange({ ...needs, then })} options={THEN} />
+      </div>
+      <p className={`mt-6 ${LABEL}`}>Allocation</p>
+      <div className="mt-2 flex">
+        <SlideTabs
+          label="Allocation"
+          value={reallocates(needs) ? "yes" : "no"}
+          onChange={(v) => onChange({ ...needs, reallocate: v === "yes" })}
+          options={REALLOCATE}
+        />
+      </div>
+    </section>
+  );
+}
+function FrequencyNotes({ onClose }: { onClose: () => void }) {
+  const [leaving, setLeaving] = useState(false);
+  const ok = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    if (leaving) return;
+    setLeaving(true);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(onClose, calm ? 0 : POPUP_OUT_MS);
+  };
+  const b = (text: string) => <span className="font-semibold text-slate-900">{text}</span>;
+  return (
+    <Popup label="The frequency card" leaving={leaving} onClose={close} initialFocus={ok} className="w-full max-w-lg p-6">
+      <p className={LABEL}>Frequency</p>
+      <p className={`mt-1 ${SECTION_TITLE}`}>Updating the ranking</p>
+      <p className="mt-3 text-sm leading-relaxed text-slate-600">
+        {b("The buy cards rank what could be bought,")}{" "}best first, by your preferences. This card sets when that
+        ranking is worked out again, and what happens then.
+      </p>
+      <div className="mt-4 space-y-4 text-sm leading-relaxed text-slate-600">
+        {(
+          [
+            [
+              "Update the ranking",
+              <>
+                How often the ranking is worked out again from the latest figures. Between updates, the strategy buys by
+                the ranking it has.
+              </>,
+            ],
+            [
+              "When it updates",
+              <>
+                <p>{b("Silently:")}{" "}the new ranking simply takes effect.</p>
+                <p>
+                  {b("With a report:")}{" "}when the strategy runs in the Sandbox, each update also shows a report of the
+                  period just ended: its ranking, the trades made, and each holding&apos;s share of the fund.
+                </p>
+              </>,
+            ],
+            [
+              "Allocation",
+              <>
+                <p>
+                  {b("Only new money:")}{" "}what is already held stays as it is. Only money added after the new ranking
+                  takes effect is allocated by it.
+                </p>
+                <p>
+                  {b("Reallocate all:")}{" "}the whole fund is allocated again by the new ranking. Holdings no longer at
+                  the top are sold, and the rest are bought or sold to the share the new ranking gives each, whatever
+                  their gain or loss.
+                </p>
+              </>,
+            ],
+          ] as const
+        ).map(([title, body], i) => (
+          <div key={title} className={i ? "border-t border-slate-100 pt-4" : undefined}>
+            <p className={PANEL_TITLE}>{title}</p>
+            <div className="mt-1.5 space-y-2">{body}</div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-5 flex justify-end">
+        <button ref={ok} type="button" onClick={close} className={button("primary")}>
+          Got it
+        </button>
+      </div>
+    </Popup>
+  );
+}
+
+// A sell card's editor, by its section. Cut profit: the gain since purchase it sells at. Cut loss: the
+// loss it sells at. Long term holding: how stable the dividend must be and how high its yield, and the
+// stocks and ETFs always kept, by name (found as the Sandbox finds them; none to start).
+const DIVIDEND_RISK = [
+  { value: "low", label: "Low risk" },
+  { value: "medium", label: "Low or medium risk" },
+] as const;
+function SellCardEditor({ needs, onChange }: { needs: SellNeeds; onChange: (needs: SellNeeds) => void }) {
+  const section = sellSectionOf(needs);
+  // (Whether the dividend yield's pop-up is up.)
+  const [notes, setNotes] = useState(false);
+  return (
+    <section aria-label="Sell card" className="mt-5 max-w-3xl">
+      {notes && <YieldNotes yieldMin={yieldMinOf(needs)} onClose={() => setNotes(false)} />}
+      {section === "profit" ? (
+        <>
+          <p className={LABEL}>Sell at a gain of</p>
+          <div className="mt-2 flex">
+            <SignedFigure value={gainOf(needs)} sign={1} range={GAIN_RANGE} label="Gain to sell at" onChange={(gain) => onChange({ ...needs, gain })} />
+          </div>
+        </>
+      ) : section === "loss" ? (
+        <>
+          <p className={LABEL}>Sell at a loss of</p>
+          <div className="mt-2 flex">
+            <SignedFigure value={lossOf(needs)} sign={-1} range={LOSS_RANGE} label="Loss to sell at" onChange={(loss) => onChange({ ...needs, loss })} />
+          </div>
+        </>
+      ) : (
+        <>
+          <p className={LABEL}>Dividend stability</p>
+          <div className="mt-2 flex">
+            <SlideTabs
+              label="Dividend stability"
+              value={dividendRiskOf(needs)}
+              onChange={(dividendRisk) => onChange({ ...needs, dividendRisk })}
+              options={DIVIDEND_RISK}
+            />
+          </div>
+          <div className="mt-6 flex items-center gap-2">
+            <p className={LABEL}>Dividend yield at least</p>
+            <InfoButton text="What's this?" onClick={() => setNotes(true)} />
+          </div>
+          <div className="mt-2 flex">
+            <SignedFigure
+              value={yieldMinOf(needs)}
+              sign={1}
+              range={YIELD_RANGE}
+              label="Least dividend yield"
+              onChange={(yieldMin) => onChange({ ...needs, yieldMin })}
+            />
+          </div>
+          <p className={`mt-6 ${LABEL}`}>Always keep</p>
+          <KeepList keep={keepOf(needs)} onChange={(keep) => onChange({ ...needs, keep })} />
+        </>
+      )}
+    </section>
+  );
+}
+
+// What the dividend yield a long term holding card asks for means, in a pop-up, with the card's own
+// figure in its example.
+function YieldNotes({ yieldMin, onClose }: { yieldMin: number; onClose: () => void }) {
+  const [leaving, setLeaving] = useState(false);
+  const ok = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    if (leaving) return;
+    setLeaving(true);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(onClose, calm ? 0 : POPUP_OUT_MS);
+  };
+  const b = (text: string) => <span className="font-semibold text-slate-900">{text}</span>;
+  const money = (n: number) => `$${n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return (
+    <Popup label="Dividend yield" leaving={leaving} onClose={close} initialFocus={ok} className="w-full max-w-lg p-6">
+      <p className={LABEL}>Long term holding</p>
+      <p className={`mt-1 ${SECTION_TITLE}`}>Dividend yield</p>
+      <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-600">
+        <p>
+          {b("The dividends paid over the last year, as a share of today's price.")}{" "}It is how much the holding pays you
+          each year for what it costs now.
+        </p>
+        <p>
+          {b(`At ${yieldMin}%,`)}{" "}a share priced at $100 must have paid at least {money(yieldMin)} in dividends over the
+          past year.
+        </p>
+        <p>
+          {b("Kept only if both hold:")}{" "}the yield is at least this, and the dividend is as stable as chosen above. A
+          holding that pays no dividend is never kept this way.
+        </p>
+      </div>
+      <div className="mt-5 flex justify-end">
+        <button ref={ok} type="button" onClick={close} className={button("primary")}>
+          Got it
+        </button>
+      </div>
+    </Popup>
+  );
+}
+
+// The stocks and ETFs a long term holding card always keeps: a search box (as the Sandbox's), a
+// listing chosen there looked up and added (or said to be one that can't be); under it, those kept,
+// each with its badge, name and ticker and a button to take it out. A row added unfolds; one taken
+// out folds away (.chosen-row).
+function KeepList({ keep, onChange }: { keep: KeptListing[]; onChange: (keep: KeptListing[]) => void }) {
+  // The listing being looked up, or the one that couldn't be added.
+  const [looking, setLooking] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Rows on their way out.
+  const [going, setGoing] = useState<string[]>([]);
+  const latest = useRef(keep);
+  useEffect(() => {
+    latest.current = keep;
+  }, [keep]);
+  const add = async (symbol: string) => {
+    setFailed(null);
+    setLooking(symbol);
+    const found = await getChooserPreview(symbol).catch(() => null);
+    setLooking((s) => (s === symbol ? null : s));
+    if (!found) return setFailed(symbol);
+    if (latest.current.some((k) => k.symbol === found.symbol)) return;
+    const { name, kind, color, mark } = found;
+    onChange([...latest.current, { symbol: found.symbol, name, kind, color, mark }]);
+  };
+  const remove = (symbol: string) => {
+    setGoing((g) => [...g, symbol]);
+    window.setTimeout(() => {
+      setGoing((g) => g.filter((s) => s !== symbol));
+      onChange(latest.current.filter((k) => k.symbol !== symbol));
+    }, FADE_MS);
+  };
+  return (
+    <div className="max-w-xl">
+      <div className="-mt-2">
+        <SearchBox
+          placeholders={{ symbol: "e.g. XEQT.TO", name: "e.g. Royal Bank" }}
+          added={keep.map((k) => k.symbol)}
+          onChoose={add}
+        />
+      </div>
+      {(looking || failed) && (
+        <p key={looking ?? failed} className="text-fade-in mt-2 flex items-center gap-2 text-sm text-slate-500">
+          {looking ? (
+            <>
+              <DiamondLoader className="size-3.5" />
+              Loading {looking}…
+            </>
+          ) : (
+            <>{failed} can&apos;t be added.</>
+          )}
+        </p>
+      )}
+      <div className="mt-3">
+        {keep.length ? (
+          <ul className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+            {keep.map((k, i) => (
+              <li key={k.symbol} data-out={going.includes(k.symbol) ? "" : undefined} className="chosen-row grid">
+                <div className="min-h-0 overflow-hidden">
+                  <div className={`flex items-center gap-3 px-3 py-2.5 ${i ? "border-t border-slate-100" : ""}`}>
+                    <span
+                      className="grid size-8 shrink-0 place-items-center rounded-full shadow-sm"
+                      style={{ background: k.color, color: k.mark }}
+                    >
+                      <KindMark kind={k.kind} className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">
+                      {k.name}
+                      <span className="ml-1.5 text-xs font-normal text-slate-500">{k.symbol}</span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${k.name}`}
+                      onClick={() => remove(k.symbol)}
+                      className={`${REMOVE_BUTTON} shrink-0`}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={EMPTY_STATE}>None</p>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -1590,7 +1995,7 @@ function KeyLineMark({ line, avoided = false, className = "size-7" }: { line: Ke
   return (
     <span
       aria-hidden
-      className={`grid shrink-0 place-items-center rounded-full ring-1 ring-inset transition-colors duration-300 ${className} ${
+      className={`grid shrink-0 place-items-center rounded-md ring-1 ring-inset transition-colors duration-300 ${className} ${
         avoided ? "bg-slate-50 text-slate-300 ring-slate-200" : RISK_TONES[toneOf(line)]
       }`}
     >
@@ -1647,15 +2052,10 @@ function BuyCardEditor({
       <p className={LABEL}>Buys from</p>
       <TargetSummary target={target} onOpen={onOpenTarget} />
 
-      {/* What it is for: its section, chosen as it was made, for good. */}
-      <div className="mt-6 flex">
-        <SectionBadge section={section} />
-      </div>
-
       <Fold open={section === "risk"}>
-        <div className="pt-6">
-          <p className={PANEL_TITLE}>{SECTION_NAME.risk}</p>
-          <p className={`mt-4 ${LABEL}`}>Key lines</p>
+        <div className="pt-2">
+          <Presets needs={needs} tiles={["averse"]} onChange={onChange} />
+          <p className={`mt-6 ${LABEL}`}>Key lines</p>
           <KeyLineTable needs={needs} groups={RISK_GROUPS} onChange={onChange} onAbout={setAbout} />
 
           {/* The CSA's ratings: their own table, under a switch. */}
@@ -1664,15 +2064,15 @@ function BuyCardEditor({
             {!etfTarget && <span className="text-xs text-slate-400">ETF targets only</span>}
           </div>
           <Fold open={csa}>
+            <Presets needs={needs} tiles={["averseCsa"]} onChange={onChange} />
             <KeyLineTable needs={needs} groups={CSA_GROUPS} onChange={onChange} onAbout={setAbout} />
           </Fold>
         </div>
       </Fold>
 
       <Fold open={section === "trend"}>
-        <div className="pt-6">
-          <p className={PANEL_TITLE}>{SECTION_NAME.trend}</p>
-          <TrendPresets needs={needs} tiles={["dip", "steady"]} onChange={onChange} />
+        <div className="pt-2">
+          <Presets needs={needs} tiles={["dip", "steady"]} onChange={onChange} />
           <p className={`mt-6 ${LABEL}`}>Price</p>
           <KeyLineTable needs={needs} groups={["priceTrend"]} onChange={onChange} onAbout={setAbout} />
           {/* The dividend's table: hidden, and counting for nothing, until switched on. */}
@@ -1680,15 +2080,14 @@ function BuyCardEditor({
             <Switch on={!!needs.dividendTrend} onChange={(on) => onChange({ ...needs, dividendTrend: on })} label="Dividend" />
           </div>
           <Fold open={!!needs.dividendTrend}>
-            <TrendPresets needs={needs} tiles={["dividend"]} onChange={onChange} />
+            <Presets needs={needs} tiles={["dividend"]} onChange={onChange} />
             <KeyLineTable needs={needs} groups={["dividendTrend"]} onChange={onChange} onAbout={setAbout} />
           </Fold>
         </div>
       </Fold>
 
       <Fold open={section === "portfolio"}>
-        <div className="pt-6">
-          <p className={PANEL_TITLE}>{SECTION_NAME.portfolio}</p>
+        <div className="pt-2">
           <PortfolioEditor needs={needs} onChange={onChange} />
         </div>
       </Fold>
@@ -1721,12 +2120,52 @@ function Fold({ open, children }: { open: boolean; children: React.ReactNode }) 
   );
 }
 
-// A buy card's sections, by name.
-const SECTION_NAME: Record<BuySection, string> = { risk: "Risk preference", trend: "Trend preference", portfolio: "Portfolio" };
+// A buy or sell card's sections, by name.
+type CardSection = BuySection | SellSection;
+const SECTION_NAME: Record<CardSection, string> = {
+  risk: "Risk preference",
+  trend: "Trend preference",
+  portfolio: "Portfolio",
+  profit: "Cut profit",
+  loss: "Cut loss",
+  hold: "Long term holding",
+};
 // (On a card's face, where there is less room.)
-const SECTION_SHORT: Record<BuySection, string> = { risk: "Risk", trend: "Trend", portfolio: "Portfolio" };
-// And by mark: the risk preference a shield (what it guards against); the portfolio a pie (how it is shared out).
-const SECTION_MARK: Record<BuySection, MarkComponent> = {
+const SECTION_SHORT: Record<CardSection, string> = {
+  risk: "Risk",
+  trend: "Trend",
+  portfolio: "Portfolio",
+  profit: "Profit",
+  loss: "Loss",
+  hold: "Hold",
+};
+// A card's section, if it has one (a buy or sell card's).
+const sectionOfCard = (c: DeckCard): CardSection | undefined =>
+  c.kind === "buy" ? sectionOf(c.buy) : c.kind === "sell" ? sellSectionOf(c.sell) : undefined;
+// And by mark: the risk preference a shield (what it guards against); the portfolio a pie (how it is
+// shared out); cut profit a rise reaching its line, cut loss a fall reaching its; long term holding
+// a safe (its dial, its hinge, its feet).
+const SECTION_MARK: Record<CardSection, MarkComponent> = {
+  profit: ({ className = "" }) => (
+    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.5 3.25h11" strokeDasharray="1.5 2" />
+      <path d="M2 13 6 9l2.5 2.5L13 5.5" />
+    </svg>
+  ),
+  loss: ({ className = "" }) => (
+    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.5 12.75h11" strokeDasharray="1.5 2" />
+      <path d="M2 3 6 7l2.5-2.5L13 10.5" />
+    </svg>
+  ),
+  hold: ({ className = "" }) => (
+    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="2.5" width="12" height="10" rx="1.5" />
+      <circle cx="9" cy="7.5" r="2.5" />
+      <circle cx="9" cy="7.5" r="0.6" fill="currentColor" stroke="none" />
+      <path d="M4.5 5.5v4M4 12.5v1.25M12 12.5v1.25" />
+    </svg>
+  ),
   risk: ({ className = "" }) => (
     <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M8 1.75 13 3.5v4c0 3.2-2.1 5.6-5 6.75C5.1 13.1 3 10.7 3 7.5v-4Z" />
@@ -1812,15 +2251,9 @@ function PortfolioEditor({
               role="radio"
               aria-checked={on}
               onClick={() => onChange({ ...needs, plan: p })}
-              className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${FOCUS_RING} ${
-                on ? "border-slate-900 bg-white shadow-md shadow-slate-900/10" : "border-slate-200 bg-slate-50 opacity-70 hover:border-slate-300 hover:opacity-100"
-              }`}
+              className={optionTile(on)}
             >
-              <span
-                className={`grid size-8 shrink-0 place-items-center rounded-lg transition-colors duration-300 ${
-                  on ? "bg-slate-900 text-white" : "bg-slate-200 text-slate-600"
-                }`}
-              >
+              <span className={optionMark(on)}>
                 <PlanMark plan={p} className="size-4" />
               </span>
               <span className="min-w-0 leading-tight">
@@ -1835,7 +2268,7 @@ function PortfolioEditor({
       </div>
 
       {/* What any plan can and can't promise. */}
-      <p className="mt-3 flex max-w-3xl items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600">
+      <p className={`mt-3 flex max-w-3xl items-start gap-2 ${NOTE}`}>
         <svg aria-hidden viewBox="0 0 16 16" className="mt-0.5 size-3.5 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
           <circle cx="8" cy="8" r="6.25" />
           <path d="M8 7.25v4" />
@@ -1881,12 +2314,12 @@ function CountStepper({
   };
   return (
     <>
-      <span role="group" aria-label={label} className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-        <button type="button" aria-label={`Fewer: ${label}`} onClick={() => go(-1)} disabled={value <= range.min} className={`${STEP_BUTTON} w-7`}>
+      <span role="group" aria-label={label} className={STEPPER}>
+        <button type="button" aria-label={`Fewer: ${label}`} onClick={() => go(-1)} disabled={value <= range.min} className={`${STEP_BUTTON} w-8`}>
           <StepMark plus={false} />
         </button>
-        <RollingValue value={value} text={(n) => String(n)} className="h-7 w-10 border-x border-slate-100 text-xs font-semibold text-slate-900" />
-        <button type="button" aria-label={`More: ${label}`} onClick={() => go(1)} disabled={value >= range.max} className={`${STEP_BUTTON} w-7`}>
+        <RollingValue value={value} text={(n) => String(n)} className="h-8 w-10 border-x border-slate-100 text-xs font-semibold text-slate-900" />
+        <button type="button" aria-label={`More: ${label}`} onClick={() => go(1)} disabled={value >= range.max} className={`${STEP_BUTTON} w-8`}>
           <StepMark plus />
         </button>
       </span>
@@ -1899,7 +2332,7 @@ function CountStepper({
             onClick={() => onChange(range[end])}
             disabled={value === range[end]}
             aria-label={`${label}: ${end === "min" ? "fewest" : "most"} (${range[end]})`}
-            className={`${button("secondary", "xs")} h-7! px-2.5! disabled:opacity-40`}
+            className={button("secondary", "xs")}
           >
             {end === "min" ? "Min" : "Max"}
           </button>
@@ -1979,7 +2412,7 @@ function CakeNotes({ onClose }: { onClose: () => void }) {
   const b = (text: string) => <span className="font-semibold text-slate-900">{text}</span>;
   return (
     <Popup label="Cutting the cake" leaving={leaving} onClose={close} initialFocus={ok} className="w-full max-w-lg p-6">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Plan C · Custom</p>
+      <p className={LABEL}>Plan C · Custom</p>
       <p className={`mt-1 ${SECTION_TITLE}`}>Cutting the cake</p>
       <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-600">
         <p>
@@ -2295,7 +2728,7 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
             })}
           </svg>
           <figcaption className="text-xs text-slate-500">
-            <span className="font-semibold tabular-nums text-slate-900">{left}</span> left · reserve fund
+            Reserve fund · <span className="font-semibold tabular-nums text-slate-900">{left}</span>
           </figcaption>
         </figure>
 
@@ -2400,7 +2833,7 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
                     </span>{" "}
                     · {pct(p)}
                   </span>
-                  <span className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+                  <span className={STEPPER}>
                     <button
                       type="button"
                       aria-label={`Put a piece of the ${pickName(i).toLowerCase()} back`}
@@ -2471,7 +2904,7 @@ function Switch({ on, onChange, label, disabled = false }: { on: boolean; onChan
       aria-checked={on}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className={`group inline-flex items-center gap-2.5 rounded-full disabled:cursor-not-allowed ${FOCUS_RING}`}
+      className={`group inline-flex items-center gap-2.5 rounded-md disabled:cursor-not-allowed ${FOCUS_RING}`}
     >
       <span
         aria-hidden
@@ -2488,19 +2921,41 @@ function Switch({ on, onChange, label, disabled = false }: { on: boolean; onChan
   );
 }
 
-// A trend preference card's presets, for its price table: each a tile (its mark, its name, and what
-// it puts first and avoids); picking one sets the table so, still to change by hand. Lit while the
-// table is as it set it.
-type PresetTile = TrendPreset | "dividend";
-const TREND_PRESET_INFO: Record<PresetTile, { name: string; first?: string; avoid: string }> = {
+// A buy card's presets, for one of its tables: each a tile (its mark, its name, and what it puts
+// first and avoids); picking one sets the table so, still to change by hand. Lit while the table is
+// as it set it. The trend preference's (its price table's two, its dividend table's one) and the
+// risk preference's (risk averse, for its key lines and for the CSA's).
+type PresetTile = TrendPreset | "dividend" | "averse" | "averseCsa";
+const PRESET_INFO: Record<PresetTile, { name: string; first?: string; avoid: string }> = {
   dip: { name: "Buy the dip", first: "Long term rising; medium or short term falling", avoid: "Long term steady or falling" },
   steady: { name: "Buy steady", first: "Rising over every term", avoid: "Falling over any term" },
   dividend: { name: "Stable dividend", avoid: "Dividend falling over the medium or long term" },
+  averse: { name: "Risk averse", first: "Low risk", avoid: "High risk" },
+  averseCsa: { name: "Risk averse", first: "Low risk", avoid: "Medium to high and high risk" },
 };
+const presetOn = (needs: BuyNeeds, p: PresetTile) =>
+  p === "dividend"
+    ? isStableDividend(needs)
+    : p === "averse"
+      ? isRiskAverse(needs, "risk")
+      : p === "averseCsa"
+        ? isRiskAverse(needs, "csa")
+        : trendPresetOf(needs) === p;
+const withPreset = (needs: BuyNeeds, p: PresetTile) =>
+  p === "dividend"
+    ? withStableDividend(needs)
+    : p === "averse"
+      ? withRiskAverse(needs, "risk")
+      : p === "averseCsa"
+        ? withRiskAverse(needs, "csa")
+        : withTrendPreset(needs, p);
 function TrendPresetMark({ preset, className = "" }: { preset: PresetTile; className?: string }) {
   return (
     <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      {preset === "dividend" ? (
+      {preset === "averse" || preset === "averseCsa" ? (
+        // (A shield.)
+        <path d="M8 1.75 13.25 3.5v4c0 3.1-2.2 5.6-5.25 6.75C4.95 13.1 2.75 10.6 2.75 7.5v-4Z" />
+      ) : preset === "dividend" ? (
         // (A coin, level, a line under it.)
         <>
           <circle cx="8" cy="6.5" r="4" />
@@ -2519,8 +2974,9 @@ function TrendPresetMark({ preset, className = "" }: { preset: PresetTile; class
     </svg>
   );
 }
-// (`tiles`: which: the price's two over its table, or the dividend's one in its own, while it is open.)
-function TrendPresets({
+// (`tiles`: which: the price's two over its table, or the dividend's one in its own, while it is open;
+// the risk preference's over its key lines, or the CSA's in its own.)
+function Presets({
   needs,
   tiles,
   onChange,
@@ -2529,37 +2985,29 @@ function TrendPresets({
   tiles: PresetTile[];
   onChange: (needs: BuyNeeds) => void;
 }) {
-  const now = trendPresetOf(needs);
-  const stable = isStableDividend(needs);
   return (
     <div className="mt-4">
       <p className={LABEL}>Presets</p>
       <div className="mt-2 grid max-w-3xl grid-cols-1 gap-2 sm:grid-cols-2">
         {tiles.map((p) => {
-          const on = p === "dividend" ? stable : now === p;
-          const info = TREND_PRESET_INFO[p];
+          const on = presetOn(needs, p);
+          const info = PRESET_INFO[p];
           return (
             <button
               key={p}
               type="button"
               aria-pressed={on}
-              onClick={() => onChange(p === "dividend" ? withStableDividend(needs) : withTrendPreset(needs, p))}
-              className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${FOCUS_RING} ${
-                on ? "border-slate-900 bg-white shadow-md shadow-slate-900/10" : "border-slate-200 bg-white hover:border-slate-300"
-              }`}
+              onClick={() => onChange(withPreset(needs, p))}
+              className={optionTile(on)}
             >
-              <span
-                className={`grid size-8 shrink-0 place-items-center rounded-lg transition-colors duration-300 ${
-                  on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
-                }`}
-              >
+              <span className={optionMark(on)}>
                 <TrendPresetMark preset={p} className="size-4" />
               </span>
               <span className="min-w-0 leading-tight">
                 <span className="block text-sm font-semibold text-slate-900">{info.name}</span>
                 {info.first && (
                   <span className="mt-1 block text-xs text-slate-600">
-                    <span className="font-semibold text-emerald-700">First:</span> {info.first}
+                    <span className="font-semibold text-emerald-700">Prefer:</span> {info.first}
                   </span>
                 )}
                 <span className={`${info.first ? "mt-0.5" : "mt-1"} block text-xs text-slate-600`}>
@@ -2574,37 +3022,26 @@ function TrendPresets({
   );
 }
 
-// A buy card's section, kept: its mark and name, fixed.
-function SectionBadge({ section }: { section: BuySection }) {
-  const Mark = SECTION_MARK[section];
-  return (
-    <span className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-100 px-4 text-sm font-semibold text-slate-900">
-      <Mark className="size-4" />
-      {SECTION_NAME[section]}
-    </span>
-  );
-}
-
-// A buy card being made: which section it is for. Every section is shown: those free to choose
-// (one chosen), and those the deck's other buy cards already have, greyed out with that card's name;
-// with none free, all greyed out. Then that the choice is for good: changing it takes discarding the
-// card and making another.
-function SectionPicker({
+// A buy or sell card being made: which section it is for. Every section is shown: those free to
+// choose (one chosen), and those the deck's other cards of its kind already have, greyed out with
+// that card's name.
+function SectionPicker<S extends CardSection>({
+  sections,
   value,
   made,
   onChange,
 }: {
-  value: BuySection | null;
-  made: Partial<Record<BuySection, string>>; // (each section taken: its card's name)
-  onChange: (s: BuySection) => void;
+  sections: readonly S[];
+  value: S | null;
+  made: Partial<Record<S, string>>; // (each section taken: its card's name)
+  onChange: (s: S) => void;
 }) {
-  const none = BUY_SECTIONS.every((k) => made[k] !== undefined);
   return (
     <div>
       <p className={LABEL}>Section</p>
       <div role="radiogroup" aria-label="Section" className="mt-2 grid max-w-3xl grid-cols-1 gap-2 sm:grid-cols-3">
-        {BUY_SECTIONS.map((k) => {
-          const Mark = SECTION_MARK[k];
+        {sections.map((k) => {
+          const Mark: MarkComponent = SECTION_MARK[k];
           const taken = made[k];
           const on = value === k && taken === undefined;
           return (
@@ -2615,70 +3052,53 @@ function SectionPicker({
               aria-checked={on}
               disabled={taken !== undefined}
               onClick={() => onChange(k)}
-              className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:cursor-not-allowed ${FOCUS_RING} ${
-                taken !== undefined
-                  ? "border-slate-200 bg-slate-50 opacity-60 grayscale"
-                  : on
-                    ? "border-slate-900 bg-white shadow-md shadow-slate-900/10"
-                    : "border-slate-200 bg-white hover:border-slate-300"
-              }`}
+              className={`${optionTile(on)} items-center! disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-60 disabled:grayscale`}
             >
-              <span
-                className={`grid size-8 shrink-0 place-items-center rounded-lg transition-colors duration-300 ${
-                  on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"
-                }`}
-              >
+              <span className={optionMark(on)}>
                 <Mark className="size-4" />
               </span>
               <span className="min-w-0 leading-tight">
                 <span className="block text-sm font-semibold text-slate-900">{SECTION_NAME[k]}</span>
                 <span className="mt-0.5 block truncate text-xs text-slate-500">
-                  {taken !== undefined ? `Made: ${taken}` : on ? "Chosen" : "Available"}
+                  {taken ?? "Available"}
                 </span>
               </span>
             </button>
           );
         })}
       </div>
-      {none ? (
-        <p className="mt-3 max-w-md rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-          Every section already has a buy card. To make another, discard one first.
-        </p>
-      ) : (
-        <p className="mt-3 flex max-w-md items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          <svg aria-hidden viewBox="0 0 16 16" className="mt-px size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M8 2 14.5 13.5h-13Z" />
-            <path d="M8 6.5v3M8 11.6v.01" />
-          </svg>
-          <span>
-            Once confirmed, the section can&apos;t be changed. To change it, discard this card and make a new one. A deck
-            has one buy card per section.
-          </span>
-        </p>
-      )}
     </div>
   );
 }
 
 // What a buy card buys from: its deck's target card in brief (Stocks, with their sectors and NAICS
 // groups; or ETFs, by what they hold), and a way to that card to edit it (or add it, with none yet).
+const ETF_BADGE = badgeLook("ETF", null);
 function TargetSummary({ target, onOpen }: { target: Target | undefined; onOpen: () => void }) {
-  const chip = "inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs text-slate-700";
-  const all = "inline-flex items-center rounded-full border border-dashed border-slate-300 px-2.5 py-0.5 text-xs text-slate-500";
   const sectors = target ? SECTOR_KINDS.filter((k) => target.kinds.includes(k.kind)) : [];
   const groups = target ? NAICS_GROUPS.filter((g) => target.sectors.includes(g.code)) : [];
   const row = (title: string, items: React.ReactNode) => (
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="w-16 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{title}</span>
+      <span className={`w-16 shrink-0 ${LABEL}`}>{title}</span>
       {items}
     </div>
   );
   return (
     <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
       <div className="flex items-center gap-3">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-900 text-white">
-          <TargetMark className="size-4" />
-        </span>
+        {target?.kind === "etfs" ? (
+          // (An ETF's badge, as the Search page shows one.)
+          <span
+            className="kind-badge grid size-8 shrink-0 place-items-center rounded-full shadow-sm"
+            style={{ background: ETF_BADGE.background, color: ETF_BADGE.color, ["--badge" as string]: ETF_BADGE.glow }}
+          >
+            <KindMark kind="ETF" className="size-4" />
+          </span>
+        ) : (
+          <span className="grid size-8 shrink-0 place-items-center rounded-md bg-slate-900 text-white">
+            <TargetMark className="size-4" />
+          </span>
+        )}
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-slate-900">
             {target ? (target.kind === "etfs" ? "ETFs" : "Stocks") : "Any stock or ETF"}
@@ -2688,7 +3108,7 @@ function TargetSummary({ target, onOpen }: { target: Target | undefined; onOpen:
         <button
           type="button"
           onClick={onOpen}
-          className={`inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-300 hover:text-slate-900 ${FOCUS_RING}`}
+          className={`shrink-0 ${button("secondary", "xs")}`}
         >
           {target ? "Edit target" : "Add target"}
           <svg aria-hidden viewBox="0 0 12 12" className="size-3 stroke-current" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -2699,34 +3119,34 @@ function TargetSummary({ target, onOpen }: { target: Target | undefined; onOpen:
       {target && (
         <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
           {target.kind === "etfs" ? (
-            row("Holding", <span className={target.holding === "mixed" ? all : chip}>{target.holding === "mixed" ? "Any (mixed)" : ETF_HOLDINGS[target.holding]}</span>)
+            row("Holding", <span className={target.holding === "mixed" ? CHIP_ALL : CHIP}>{target.holding === "mixed" ? "Any (mixed)" : ETF_HOLDINGS[target.holding]}</span>)
           ) : (
             <>
               {row(
                 "Sectors",
                 sectors.length ? (
                   sectors.map((k) => (
-                    <span key={k.kind} className={chip}>
+                    <span key={k.kind} className={CHIP}>
                       <KindMark kind={k.kind} className="size-3.5" />
                       {k.label}
                     </span>
                   ))
                 ) : (
-                  <span className={all}>All sectors</span>
+                  <span className={CHIP_ALL}>All sectors</span>
                 ),
               )}
               {row(
                 "NAICS",
                 groups.length ? (
                   groups.map((g) => (
-                    <span key={g.code} className={chip} title={g.name}>
-                      <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: g.color }} />
+                    <span key={g.code} className={CHIP} title={g.name}>
+                      <span aria-hidden className="size-2.5 shrink-0 rounded-xs" style={{ background: g.color }} />
                       <span className="tabular-nums font-medium">{g.code.replace("-", "–")}</span>
                       <span className="max-w-40 truncate">{g.name}</span>
                     </span>
                   ))
                 ) : (
-                  <span className={all}>All NAICS groups</span>
+                  <span className={CHIP_ALL}>All NAICS groups</span>
                 ),
               )}
             </>
@@ -2806,7 +3226,6 @@ function KeyLineTable({
       <div className="flex items-center gap-3 border-b border-slate-100 px-3 py-2 text-xs font-medium text-slate-500">
         <span className="w-10" />
         <span className="flex-1">Key line</span>
-        <span className="hidden w-40 sm:block">Means</span>
         <span className="w-[8.5rem]" />
       </div>
       <ol className="divide-y divide-slate-100">
@@ -2854,7 +3273,7 @@ function KeyLineTable({
               {dragging && !avoided && dropAt !== null && dropAt !== active.indexOf(dragging) && dropAt !== active.indexOf(dragging) + 1 && (dropAt === i || (dropAt === active.length && i === active.length - 1)) && (
                 <span
                   aria-hidden
-                  className={`pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-slate-900 ${
+                  className={`pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-xs bg-slate-900 ${
                     dropAt === i ? "-top-px" : "-bottom-px"
                   }`}
                 />
@@ -2886,7 +3305,6 @@ function KeyLineTable({
                   {name}
                 </button>
               </span>
-              <span className={`hidden w-40 text-xs sm:block ${avoided ? "text-slate-300" : "text-slate-500"}`}>{lineMeans(line)}</span>
               {/* A place up, a place down; then avoiding it. */}
               <span className="flex w-[8.5rem] items-center justify-end gap-0.5">
                 {!avoided && (
@@ -2917,7 +3335,7 @@ function KeyLineTable({
                   onClick={() => toggleAvoid(line.id)}
                   className={`ml-1 ${REMOVE_BUTTON} text-xs ${avoided ? REMOVE_ARMED : ""} ${locked ? "opacity-40" : ""}`}
                 >
-                  {avoided ? "Avoided" : "Avoid"}
+                  <FadeText inline text={avoided ? "Avoided" : "Avoid"} />
                 </button>
               </span>
             </li>
@@ -2965,7 +3383,7 @@ function KeyLineNotes({
   const level = LEVEL_NAME[line.level]?.toLowerCase();
   return (
     <Popup label={name} leaving={leaving} onClose={() => close()} initialFocus={ok} className="w-full max-w-lg p-6">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <p className={LABEL}>
         {line.group === "csa"
           ? "CSA rating · ETFs only"
           : isTrendGroup(line.group)
@@ -3054,8 +3472,8 @@ function KeyLineNotes({
 }
 
 // The three terms as the deck's risk monitor has them now, in a small table: what each looks at, and
-// when it counts as stable. The price's: how long each is, and the range it must stay in along the
-// way, from where the term began (for ETFs), or how much of the market's own swing it may swing (for
+// when it counts as stable. The price's: how long each is, and the range its swings (its volatility
+// over the term) must stay in (for ETFs), or how much of the market's own swing it may swing (for
 // stocks); shown for whichever the target is (no target: both). The dividend's: which payments each
 // compares, and the change it must stay within.
 function TermsNow({
@@ -3072,7 +3490,7 @@ function TermsNow({
   const pct = (n: number) => `${n > 0 ? "+" : "\u2212"}${Math.abs(n)}%`;
   const etfs = target?.kind !== "companies";
   const stocks = target?.kind !== "etfs";
-  const head = "px-2.5 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500";
+  const head = `px-2.5 py-1.5 text-left ${LABEL}`;
   const cell = "px-2.5 py-2 align-top text-xs";
   return (
     <div>
@@ -3126,7 +3544,7 @@ function TermsNow({
       </div>
       <p className="mt-1.5 text-xs text-slate-500">
         {source === "price"
-          ? "Stable: along the way, from where the term began, it never went past that."
+          ? "Stable: its swings over the term (its volatility, as the CSA measures a fund's) stayed within that. A steady climb or fall isn't a swing."
           : "Stable: the change stayed within that."}
       </p>
       {/* Where these standards are set, and a way there. */}
@@ -3191,7 +3609,7 @@ function AnswerGroup({
   return (
     <div className="mt-4">
       <div className="flex min-h-6 flex-wrap items-center gap-x-2 text-xs">
-        <span className="font-semibold uppercase tracking-wide text-slate-900">{title}</span>
+        <span className={PANEL_TITLE}>{title}</span>
         {info && <InfoButton onClick={info} />}
         <span className="ml-auto">{reset}</span>
       </div>
@@ -3201,7 +3619,7 @@ function AnswerGroup({
         {linked && (
           <span
             aria-hidden
-            className="pointer-events-none absolute left-[3.6rem] top-1/2 grid size-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-slate-500 ring-1 ring-slate-300"
+            className="pointer-events-none absolute left-[3.6rem] top-1/2 grid size-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-sm bg-white text-slate-500 ring-1 ring-slate-300"
           >
             <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
               <path d="M6.5 9.5 9.5 6.5M7 4.5l1.2-1.2a2.5 2.5 0 0 1 3.5 3.5L10.5 8M9 11.5l-1.2 1.2a2.5 2.5 0 0 1-3.5-3.5L5.5 8" />
@@ -3237,7 +3655,7 @@ function ResetButton({ shown, onReset }: { shown: boolean; onReset: () => void }
       onClick={onReset}
       tabIndex={shown ? 0 : -1}
       aria-hidden={!shown}
-      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-slate-500 transition duration-300 hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING} ${
+      className={`${QUIET_BUTTON} ${
         shown ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
     >
@@ -3287,8 +3705,7 @@ function RollingValue({ value, text, className = "" }: { value: number; text: (n
   );
 }
 
-// A stepper's button, giving a little as it's pressed, and its minus or plus mark.
-const STEP_BUTTON = `grid h-7 place-items-center text-slate-500 transition duration-150 hover:bg-slate-100 hover:text-slate-900 active:scale-90 disabled:pointer-events-none disabled:opacity-30 ${FOCUS_RING}`;
+// A stepper's minus or plus mark.
 function StepMark({ plus }: { plus: boolean }) {
   return (
     <svg aria-hidden viewBox="0 0 12 12" className="size-3 stroke-current" strokeWidth="1.8" strokeLinecap="round">
@@ -3306,32 +3723,52 @@ function SignedFigure({
   sign,
   label,
   onChange,
+  range,
 }: {
   value: number;
   sign: 1 | -1;
   label: string;
   onChange: (value: number) => void;
+  // (Its own ends and step, in place of half a point up to 99; and with `big`, a bigger step on
+  // either side, as the days stepper's week: to the end, where less is left.)
+  range?: { min: number; max: number; step: number; big?: number };
 }) {
-  const min = sign > 0 ? STEP : -99;
-  const max = sign > 0 ? 99 : -STEP;
+  const step = range?.step ?? STEP;
+  const min = range?.min ?? (sign > 0 ? STEP : -99);
+  const max = range?.max ?? (sign > 0 ? 99 : -STEP);
   const go = (d: 1 | -1) => {
-    const next = Math.round((value + d * STEP) * 10) / 10;
+    const next = Math.round((value + d * step) * 10) / 10;
     if (next >= min && next <= max) onChange(next);
   };
   const shown = (n: number) => `${n > 0 ? `+${n}` : `\u2212${Math.abs(n)}`}%`;
+  const big = (d: 1 | -1) =>
+    range?.big ? (
+      <button
+        type="button"
+        aria-label={`${d > 0 ? "Raise" : "Lower"} ${label} by ${range.big}`}
+        onClick={() => onChange(Math.min(max, Math.max(min, Math.round((value + d * range.big!) * 10) / 10)))}
+        disabled={d < 0 ? value <= min : value >= max}
+        className={`${STEP_BUTTON} whitespace-nowrap bg-slate-50 px-2 text-[11px] font-semibold ${d < 0 ? "border-r" : "border-l"} border-slate-100`}
+      >
+        {d > 0 ? "+" : "\u2212"}
+        {range.big}%
+      </button>
+    ) : null;
   return (
-    <span role="group" aria-label={label} className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-      <button type="button" aria-label={`Lower ${label}`} onClick={() => go(-1)} disabled={value - STEP < min} className={`${STEP_BUTTON} w-7`}>
+    <span role="group" aria-label={label} className={STEPPER}>
+      {big(-1)}
+      <button type="button" aria-label={`Lower ${label}`} onClick={() => go(-1)} disabled={value - step < min} className={`${STEP_BUTTON} w-8`}>
         <StepMark plus={false} />
       </button>
       <RollingValue
         value={value}
         text={shown}
-        className={`h-7 w-14 border-x border-slate-100 text-xs font-semibold ${sign > 0 ? "text-emerald-700" : "text-red-700"}`}
+        className={`h-8 w-14 border-x border-slate-100 text-xs font-semibold ${sign > 0 ? "text-emerald-700" : "text-red-700"}`}
       />
-      <button type="button" aria-label={`Raise ${label}`} onClick={() => go(1)} disabled={value + STEP > max} className={`${STEP_BUTTON} w-7`}>
+      <button type="button" aria-label={`Raise ${label}`} onClick={() => go(1)} disabled={value + step > max} className={`${STEP_BUTTON} w-8`}>
         <StepMark plus />
       </button>
+      {big(1)}
     </span>
   );
 }
@@ -3344,12 +3781,12 @@ function MarketFigure({ value, label, onChange }: { value: number; label: string
     if (next >= MARKET_LINE.min && next <= MARKET_LINE.max) onChange(next);
   };
   return (
-    <span role="group" aria-label={label} className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-      <button type="button" aria-label={`Lower ${label}`} onClick={() => go(-1)} disabled={value <= MARKET_LINE.min} className={`${STEP_BUTTON} w-7`}>
+    <span role="group" aria-label={label} className={STEPPER}>
+      <button type="button" aria-label={`Lower ${label}`} onClick={() => go(-1)} disabled={value <= MARKET_LINE.min} className={`${STEP_BUTTON} w-8`}>
         <StepMark plus={false} />
       </button>
-      <RollingValue value={value} text={(n) => `${n.toFixed(1)}\u00d7`} className="h-7 w-14 border-x border-slate-100 text-xs font-semibold text-slate-900" />
-      <button type="button" aria-label={`Raise ${label}`} onClick={() => go(1)} disabled={value >= MARKET_LINE.max} className={`${STEP_BUTTON} w-7`}>
+      <RollingValue value={value} text={(n) => `${n.toFixed(1)}\u00d7`} className="h-8 w-14 border-x border-slate-100 text-xs font-semibold text-slate-900" />
+      <button type="button" aria-label={`Raise ${label}`} onClick={() => go(1)} disabled={value >= MARKET_LINE.max} className={`${STEP_BUTTON} w-8`}>
         <StepMark plus />
       </button>
     </span>
@@ -3364,7 +3801,7 @@ function ShownFigure({ value, sign }: { value: number; sign: 1 | -1 }) {
       <RollingValue
         value={value}
         text={(n) => `${n > 0 ? `+${n}` : `−${Math.abs(n)}`}%`}
-        className={`h-7 w-14 text-xs font-semibold ${sign > 0 ? "text-emerald-700" : "text-red-700"}`}
+        className={`h-8 w-14 text-xs font-semibold ${sign > 0 ? "text-emerald-700" : "text-red-700"}`}
       />
     </span>
   );
@@ -3396,10 +3833,10 @@ function DaysStepper({ term, value, onChange }: { term: Term; value: number; onC
     );
   };
   return (
-    <span role="group" aria-label={`${TERM_LABEL[term]}, in trading days`} className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+    <span role="group" aria-label={`${TERM_LABEL[term]}, in trading days`} className={STEPPER}>
       {step(-5)}
       {step(-1)}
-      <RollingValue value={value} text={(n) => `${n.toLocaleString("en-CA")} trading days`} className="h-7 w-32 text-xs font-semibold text-slate-900" />
+      <RollingValue value={value} text={(n) => `${n.toLocaleString("en-CA")} trading days`} className="h-8 w-32 text-xs font-semibold text-slate-900" />
       {step(1)}
       {step(5)}
     </span>
@@ -3441,7 +3878,7 @@ function PresetMenu({
 // A preset's mark in the menu: a small calendar, in a round tile.
 function PresetMark() {
   return (
-    <span className="grid size-5 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600">
+    <span className="grid size-5 shrink-0 place-items-center rounded-sm bg-slate-100 text-slate-600">
       <svg aria-hidden viewBox="0 0 12 12" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
         <rect x="1.75" y="2.5" width="8.5" height="7.5" rx="1.5" />
         <path d="M1.75 5h8.5M4 1.5v2M8 1.5v2" />
@@ -3457,7 +3894,7 @@ function InfoButton({ onClick, text = "Default" }: { onClick: () => void; text?:
     <button
       type="button"
       onClick={onClick}
-      className={`group inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-xs font-semibold text-slate-500 transition-colors hover:text-slate-900 ${FOCUS_RING}`}
+      className={`group ${QUIET_BUTTON}`}
     >
       <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
         <circle cx="8" cy="8" r="6.25" />
@@ -3671,7 +4108,7 @@ function StandardNotes({
         medium: (
           <p>
             {b("±11% over the medium term.")}{" "}The CSA&apos;s low-to-medium ceiling itself: 11% yearly volatility, over
-            one year. A fund that stayed within it moved no more than a low-to-medium fund normally does.
+            one year. A fund whose swings stayed within it moved no more than a low-to-medium fund normally does.
           </p>
         ),
         long: (
@@ -3707,7 +4144,7 @@ function StandardNotes({
   };
   return (
     <Popup label={SECTION_TITLE_TEXT[section]} leaving={leaving} onClose={close} initialFocus={ok} className="w-full max-w-lg p-6">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <p className={LABEL}>
         {measure === "price" ? "Price" : "Dividend"} · how we set the standard
       </p>
       <p className={`mt-1 ${SECTION_TITLE}`}>
@@ -3827,14 +4264,14 @@ const ANSWER_LOOK: Record<AnswerWord, { tag: string; badge: string; icon: React.
 function Answer({ word, level = false }: { word: AnswerWord; level?: boolean }) {
   const look = level ? { ...ANSWER_LOOK[word], icon: LEVEL_ICON } : ANSWER_LOOK[word];
   const badge = (
-    <span className={`grid size-[18px] shrink-0 place-items-center rounded-full ${look.badge}`}>
+    <span className={`grid size-[18px] shrink-0 place-items-center rounded-sm ${look.badge}`}>
       <svg aria-hidden viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
         {look.icon}
       </svg>
     </span>
   );
   return (
-    <span className={`inline-flex w-[5.75rem] shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2.5 text-[11px] font-semibold ring-1 ring-inset ${look.tag}`}>
+    <span className={`inline-flex w-[5.75rem] shrink-0 items-center gap-1.5 rounded-md py-0.5 pl-0.5 pr-2.5 text-[11px] font-semibold ring-1 ring-inset ${look.tag}`}>
       {badge}
       {word}
     </span>

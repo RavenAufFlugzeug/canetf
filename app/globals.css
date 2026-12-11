@@ -1894,6 +1894,12 @@ html[data-company-leaving] .company-view {
   }
 }
 
+/* Something that shows up in place of what was there (a kind's editor, a new choice's settings,
+   a changed figure keyed to change): it simply fades in, over the page's fade time. */
+.text-fade-in {
+  animation: text-fade-in var(--fade) ease-out both;
+}
+
 /* An error message (components/AuthForm.tsx) gives a little shake from side to side as it
    appears, so it is noticed. */
 @keyframes shake {

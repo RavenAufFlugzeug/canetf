@@ -11,7 +11,8 @@
 // Corners: boxes everywhere, never pills. Circles only for: a pop-up's close button, the icon
 // beside a pop-up's title, a numbered list's numbers, every sector badge (a sector's mark on
 // its NAICS colour, wherever it is: components/KindBadge.tsx and those drawn like it) and the
-// NAICS colours in a key, and true circles in a picture (a chart's point). Otherwise one radius for each kind of thing, by its size:
+// NAICS colours in a key, true circles in a picture (a chart's point), an on/off switch's
+// track and knob, and a status mark (a card kind's green check, or amber or grey dot). Otherwise one radius for each kind of thing, by its size:
 //   rounded-xs (2px)   bars, dots, colour swatches and flag images (12px or less)
 //   rounded-sm (4px)   tags, counts, chips and small icon boxes (up to 20px)
 //   rounded-md (6px)   other small boxes (24 to 32px), and a switch's options in its track
@@ -97,6 +98,36 @@ export const LINK_TEXT = `${LINK} font-semibold text-slate-900`;
 export const TAG_SHAPE =
   "inline-flex h-4 shrink-0 items-center justify-center whitespace-nowrap rounded-sm px-1.5 text-[9px] leading-none font-bold uppercase tracking-wide [text-box:trim-both_cap_alphabetic]";
 export const TAG = `${TAG_SHAPE} bg-slate-900 text-white`;
+
+// A small button with no box until pointed at, for a quiet step aside (All cards, Reset):
+// grey words that darken on a light grey ground.
+export const QUIET_BUTTON = `inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-slate-500 transition-colors duration-300 hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`;
+
+// A number set with a minus and a plus (a stepper): one bordered box, an xs control's height,
+// its buttons (STEP_BUTTON, given their own width) on either side of the figure.
+export const STEPPER = "inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm";
+export const STEP_BUTTON = `grid ${CONTROL_HEIGHT.xs} place-items-center text-slate-500 transition duration-150 hover:bg-slate-100 hover:text-slate-900 active:scale-90 disabled:pointer-events-none disabled:opacity-30 ${FOCUS_RING}`;
+
+// One of a few choices laid out as tiles, each with its mark (OPTION_MARK) and a few words: the
+// chosen one dark-edged and lifted, the others plain until pointed at.
+export function optionTile(on: boolean) {
+  return `flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${FOCUS_RING} ${
+    on ? "border-slate-900 bg-white shadow-md shadow-slate-900/10" : "border-slate-200 bg-white hover:border-slate-300"
+  }`;
+}
+export function optionMark(on: boolean) {
+  return `grid size-8 shrink-0 place-items-center rounded-md transition-colors duration-300 ${
+    on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
+  }`;
+}
+
+// A small chip naming something chosen (a sector, a NAICS group), not itself clickable;
+// CHIP_ALL for the "all of them" one, dashed.
+export const CHIP = "inline-flex items-center gap-1.5 rounded-sm border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-700";
+export const CHIP_ALL = "inline-flex items-center rounded-sm border border-dashed border-slate-300 px-2 py-0.5 text-xs text-slate-500";
+
+// A short note under what it is about, in a light grey box ("Every section already has…").
+export const NOTE = "rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600";
 
 // An empty list's message, in a dashed box where the list would be ("No trades yet.").
 export const EMPTY_STATE = "rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500";

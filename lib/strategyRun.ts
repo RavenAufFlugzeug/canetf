@@ -18,6 +18,7 @@
 // value, fees, policy changes) never hold.
 
 import { kindOf } from "@/lib/sandbox";
+import { cardsNothing, cardsRunnable, decideCards, usesCards, type RunReport } from "@/lib/cardRun";
 import {
   actionOf,
   actionText,
@@ -45,6 +46,9 @@ export type RunPick = {
   closes: number[];
   dividends: number[];
   rates: (number | null)[];
+  // (For a deck of cards' target: its NAICS group's code, and for an ETF, what it holds.)
+  naics?: string | null;
+  holding?: "credit" | "funds" | "companies" | null;
 };
 
 export type RunMarket = {
@@ -69,6 +73,11 @@ export type RunState = {
   stopped: boolean;
   split: number;
   potClosed: boolean;
+  // (A deck of cards': its ranking, best first, the day it was worked out, and what its sell cards
+  // have sold since.)
+  ranking?: string[];
+  rankedOn?: number;
+  soldSince?: string[];
 };
 
 export type Order = { symbol: string; side: "Bought" | "Sold"; shares: number; why?: Why };
@@ -147,6 +156,8 @@ function inScope(deck: Strategy, p: { kind: string; symbol: string }) {
 // next day after `day` that one does: the days between, it has nothing to decide. (A card that
 // acts once looks no more once it has, by what the strategy has kept, `state`.)
 export function checksOn(deck: Strategy, day: number, state?: RunState) {
+  // (A deck of cards looks every day: its sell cards may sell any day.)
+  if (usesCards(deck)) return true;
   const years = num(deck.plan?.buildYears);
   if (years !== null && years > 0 && day - 1 === years * YEAR) return true;
   return deck.rules.some(
@@ -163,12 +174,16 @@ export function nextCheck(deck: Strategy, day: number, last: number, state?: Run
 
 // How many of a deck's cards are missing a figure (they are skipped), and whether any is
 // finished (with none, it does nothing).
-export const unfinished = (deck: Strategy) => deck.rules.filter((r) => !complete(r)).length;
-export const runnable = (deck: Strategy) => deck.rules.some(complete);
+export const unfinished = (deck: Strategy) => (usesCards(deck) ? 0 : deck.rules.filter((r) => !complete(r)).length);
+export const runnable = (deck: Strategy) => (usesCards(deck) ? cardsRunnable(deck) : deck.rules.some(complete));
 
 // Why a deck has nothing to do among these picks (none of its cards is finished, or none of what
 // it applies to is among them), or null.
-export function nothingToTrade(deck: Strategy, picks: { kind: string; symbol: string }[]) {
+export function nothingToTrade(
+  deck: Strategy,
+  picks: { kind: string; symbol: string; naics?: string | null; holding?: RunPick["holding"] }[],
+) {
+  if (usesCards(deck)) return cardsNothing(deck, picks);
   if (!deck.rules.length) return "It has no cards yet, so it can't do anything. Add some on the Strategies page.";
   if (!runnable(deck))
     return "None of its cards is finished (each is missing a figure), so it can't do anything. Fill them in on the Strategies page.";
@@ -178,7 +193,12 @@ export function nothingToTrade(deck: Strategy, picks: { kind: string; symbol: st
   return `There are no ${deck.sector.toLowerCase()} firms in this set for it to trade.`;
 }
 
-export function decide(deck: Strategy, market: RunMarket, start: RunState) {
+export function decide(
+  deck: Strategy,
+  market: RunMarket,
+  start: RunState,
+): { orders: Order[]; state: RunState; notes: Note[]; report?: RunReport | null } {
+  if (usesCards(deck)) return decideCards(deck, market, start);
   const { day, picks } = market;
   const state: RunState = { ...start, lastFired: { ...start.lastFired } };
   if (state.pausedFrom !== null && day > state.pausedUntil) state.pausedFrom = null;

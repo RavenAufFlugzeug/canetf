@@ -16,7 +16,7 @@ export default async function StrategyPage() {
       <div className={`rise-in ${CARD}`}>
         <h1 className={PAGE_TITLE}>Strategies</h1>
         <p className="mt-2 max-w-2xl text-slate-600">
-          Each strategy is a deck, and each of its rules is a card that decides when to buy or sell.
+          Each strategy is a deck, and each card is a rule.
         </p>
         {!user && (
           <div className="mt-4 max-w-xl">
