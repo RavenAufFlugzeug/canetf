@@ -4,7 +4,7 @@ import PickButton from "@/components/PickButton";
 import { type PickCard } from "@/components/PickCards";
 import PickOverview from "@/components/PickOverview";
 import SandboxChooser from "@/components/SandboxChooser";
-import SandboxStart from "@/components/SandboxStart";
+import SandboxStart, { StartDraft, StartNotes } from "@/components/SandboxStart";
 import { getChooserPreview } from "@/app/actions/sandbox";
 import { SandboxOpen } from "@/components/SandboxOpen";
 import { AliasProvider } from "@/components/SandboxAliases";
@@ -336,6 +336,7 @@ export default async function SandboxPage({
                     </Step>
 
                     <Step n={2} title="Time period" delay={40} id="sandbox-picks">
+                      <StartDraft key={start ?? "none"} start={start}>
                       <p className={`mt-3 ${LABEL}`}>Start</p>
                       <SandboxStart
                         choices={choices}
@@ -356,6 +357,7 @@ export default async function SandboxPage({
                       />
                       {/* Why there is no set, or what is late or left out (each can still go ahead). */}
                       {(startProblem || startNotes.length > 0) && (
+                        <StartNotes start={start}>
                         <ul key={setKey} className="mt-4 space-y-2">
                           {(startProblem ? [startProblem] : startNotes).map((text, i) => (
                             <li
@@ -371,7 +373,9 @@ export default async function SandboxPage({
                             </li>
                           ))}
                         </ul>
+                        </StartNotes>
                       )}
+                      </StartDraft>
                     </Step>
 
                     {capital(3, 80)}

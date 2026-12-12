@@ -55,6 +55,7 @@ import {
   riskOf,
   sectionOf,
   sellDecision,
+  sellChecksOn,
   sellSectionOf,
   slicesOf,
   startThenOf,
@@ -151,6 +152,8 @@ export type RunReport = {
   reallocated: boolean;
   // (What was left out of the ranking, and why: not in the target, or on a line a buy card avoids.)
   left: { reason: string; symbols: string[]; by?: "risk" | "trend" }[];
+  // (What was in the ranking shown before, and has dropped out of it: each with its place then.)
+  dropped: { symbol: string; name: string; was: number }[];
 };
 
 // What the monitors read of a pick: its risk monitor's answers, its trend monitor's, its CSA rating
@@ -173,6 +176,16 @@ export type RiskWhy = {
     { term: Term; days: number | null; change: number | null; rise: number | null; fall: number | null; answer: "rise" | "stable" | "fall" | null }[]
   >;
 };
+
+// Whether a deck of cards looks at the market on day `day` (with what it keeps, `state`): as it
+// starts; when its ranking is due again (its frequency card's period); and when one of its sell
+// cards checks (each day, week or month, as set). New money is looked at as it comes in too: the
+// Sandbox adds those days (nextMoneyDay). On other days nothing can change what it does.
+export function cardChecksOn(deck: Strategy, day: number, state?: RunState) {
+  if (!state || state.rankedOn === undefined) return true;
+  if (day - state.rankedOn >= PERIOD_DAYS[everyOf(frequencyCard(deck)?.frequency)]) return true;
+  return cardsOf(deck).some((c) => c.kind === "sell" && sellSectionOf(c.sell) !== "hold" && sellChecksOn(c, day));
+}
 
 export function decideCards(deck: Strategy, market: RunMarket, start: RunState) {
   const { day, picks } = market;
@@ -519,7 +532,7 @@ export function decideCards(deck: Strategy, market: RunMarket, start: RunState) 
       const p = bySymbol.get(symbol);
       if (!p || h.shares < 1 || h.cost <= 0 || !usable(p)) continue;
       const gainPct = (valueOf(p) / h.cost - 1) * 100;
-      const card = sellDecision(deck.cards ?? [], { symbol, gainPct, ...dividendReadings(p) });
+      const card = sellDecision((deck.cards ?? []).filter((c) => c.kind !== "sell" || sellChecksOn(c, day)), { symbol, gainPct, ...dividendReadings(p) });
       if (!card) continue;
       const section = sellSectionOf(card.sell);
       const why: Why = {
@@ -593,7 +606,8 @@ export function decideCards(deck: Strategy, market: RunMarket, start: RunState) 
           symbol: s,
           name: p.name,
           place: i + 1,
-          was: first || was === -1 ? null : was + 1,
+          // (New to the ranking shown: not in it before.)
+          was: first || was === -1 || was >= RANK_SHOWN ? null : was + 1,
           detail: {
             priceRisk: level("price"),
             dividendRisk: level("dividend"),
@@ -604,6 +618,13 @@ export function decideCards(deck: Strategy, market: RunMarket, start: RunState) 
           },
         };
       }),
+      dropped: first
+        ? []
+        : before
+            .slice(0, RANK_SHOWN)
+            .map((s, i) => ({ s, i }))
+            .filter(({ s }) => !ranked.slice(0, RANK_SHOWN).includes(s))
+            .map(({ s, i }) => ({ symbol: s, name: bySymbol.get(s)?.name ?? s, was: i + 1 })),
       setup: setupOf(deck, holdN),
       why: Object.fromEntries(
         [...ranked.slice(0, RANK_SHOWN), ...left.filter((l) => l.reason.startsWith("Avoided")).flatMap((l) => l.symbols)]

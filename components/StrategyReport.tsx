@@ -420,7 +420,9 @@ export default function StrategyReport({
                 return (
                   <li
                     key={r.symbol}
-                    className={`flex items-center gap-3 px-3 py-2 text-sm ${r.place <= report.hold ? "bg-white" : "bg-slate-50"}`}
+                    className={`flex items-center gap-3 px-3 py-2 text-sm ${r.place <= report.hold ? "bg-white" : "bg-slate-50"} ${
+                      !start && moved === null ? "row-unlocked" : ""
+                    }`}
                   >
                     <span
                       className={`grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums ${
@@ -435,7 +437,7 @@ export default function StrategyReport({
                     </span>
                     {!start &&
                       (moved === null ? (
-                        <span className={`${TAG_SHAPE} bg-sky-100 text-sky-800`}>New</span>
+                        <span className={`${TAG_SHAPE} tag-unlocked`}>New</span>
                       ) : moved > 0 ? (
                         <span className="text-xs font-semibold tabular-nums text-emerald-700">↑{moved}</span>
                       ) : moved < 0 ? (
@@ -446,6 +448,22 @@ export default function StrategyReport({
                   </li>
                 );
               })}
+              {/* Dropped out of the ranking shown since the one before: greyed, at its foot, each
+                  with its place then. */}
+              {!start &&
+                (report.dropped ?? []).map((d) => (
+                  <li key={`out-${d.symbol}`} className="row-dropped flex items-center gap-3 bg-slate-50 px-3 py-2 text-sm">
+                    <span className="grid size-5 shrink-0 place-items-center rounded-full bg-slate-200 text-[11px] font-semibold tabular-nums text-slate-400">
+                      –
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-semibold text-slate-400">
+                      {d.name}
+                      <span className="ml-1.5 text-xs font-normal text-slate-400">{d.symbol}</span>
+                    </span>
+                    <span className="text-xs tabular-nums text-slate-400">was {d.was}</span>
+                    <span className={`${TAG_SHAPE} tag-dropped`}>Out</span>
+                  </li>
+                ))}
             </ol>
           ) : (
             <p className={`mt-2 ${EMPTY_STATE}`}>None</p>

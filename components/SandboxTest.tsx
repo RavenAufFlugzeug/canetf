@@ -59,7 +59,7 @@ import StrategyReport, { ReportList } from "@/components/StrategyReport";
 import { naicsCode, usesCards, type RunReport } from "@/lib/cardRun";
 import { addedBy, MONTH_DAYS, monthlyAmounts, newSeed, sandboxHref, type Choices, type Monthly } from "@/lib/sandbox";
 import { tradingSpan } from "@/lib/tradingTime";
-import { actionText, conditionText, loadDecks, type Rule, type Strategy } from "@/lib/strategy";
+import { actionText, conditionText, loadDecks, SAMPLE_ID, type Rule, type Strategy } from "@/lib/strategy";
 import {
   type Note,
   type Why,
@@ -563,7 +563,8 @@ export default function SandboxTest({
     const frame = requestAnimationFrame(() => setDecks(loadDecks(signedIn)));
     return () => cancelAnimationFrame(frame);
   }, [signedIn]);
-  const [strategyId, setStrategyId] = useState<number | null>(null);
+  // (The ETF sample, the default strategy, chosen to start with.)
+  const [strategyId, setStrategyId] = useState<number | null>(SAMPLE_ID);
   // What each ETF in the test holds (for a deck of cards' target), and the strategy's reports so
   // far (as its starting and frequency cards ask), the one open if any; whether the starting
   // report has been shown, as the test starts.
@@ -718,6 +719,15 @@ export default function SandboxTest({
   const monthlyIn = monthlyAmounts(monthly, Math.ceil(days / MONTH_DAYS), setKey);
   const contributes = monthlyIn.some((m) => m > 0);
   const addedOn = (d: number) => addedBy(monthlyIn, d - 1);
+  // The next day after `d` that new money comes in (a month's contribution), or the last day.
+  const nextMoneyDay = (d: number) => {
+    for (let next = d + 1; next < days; next++) if (addedOn(next) > addedOn(next - 1)) return next;
+    return days;
+  };
+  // The next day the strategy looks: a day its cards (or rules) check, or new money comes in, for a
+  // deck of cards (it buys with money come in).
+  const nextLook = (deck: Strategy) =>
+    Math.min(nextCheck(deck, day, days, run?.state), usesCards(deck) ? nextMoneyDay(day) : days);
   const putIn = amount + addedOn(day);
   const sinceStart = ((value - putIn) / putIn) * 100;
 
@@ -1657,7 +1667,7 @@ export default function SandboxTest({
         // at a time with a summary each day.)
         // (A full backtest: on to the next day it checks, and at the end, the results.)
         else if (rushing) {
-          if (day < days) goTo(nextCheck(strategy, day, days, run?.state), true);
+          if (day < days) goTo(nextLook(strategy), true);
           else {
             setRushing(false);
             setAuto(false);
@@ -1667,7 +1677,7 @@ export default function SandboxTest({
         } else if (day < days && runnable(strategy))
           goTo(
             Math.min(
-              nextCheck(strategy, day, days, run?.state),
+              nextLook(strategy),
               (pendingRecap.current?.from ?? day) + SUMMARY_DAYS[summaryEvery],
             ),
             true,

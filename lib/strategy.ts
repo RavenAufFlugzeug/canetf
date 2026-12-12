@@ -119,11 +119,11 @@ export const isIndicator = (kind: CardKind) => INDICATOR_KINDS.includes(kind);
 // answers, each from a pair that can't both hold (each term's length its own: `months`):
 //  - Its direction: it rose (its change over the term at least `rise`%, positive) or fell (at most
 //    `fall`%, negative); between them, neither. Over more than a year, a year on average.
-//  - Its movement: it was stable (its swings over the term stayed within `steady.down`% and
-//    `steady.up`%) or else it fluctuated (they went past them): one range for both. For a price, its
-//    swings are its volatility, as the CSA measures a fund's (the standard deviation of its returns),
-//    over the term's length: a steady climb or fall isn't a swing (lib/cardRun.ts). For a dividend,
-//    its change over the term.
+//  - Its movement: it was stable or else it fluctuated, by one range for both (`steady.down`% to
+//    `steady.up`%; the narrower side counts). For a price, by its volatility over the term: the
+//    standard deviation of its returns, as the CSA measures a fund's, scaled to the term's length
+//    (a steady climb or fall isn't volatility: lib/cardRun.ts); within the range, stable. For a
+//    dividend, by its change over the term.
 // The dividend's terms: the short, the latest payment against the one before; the medium, the
 // last twelve months' payments against the twelve before; the long, that yearly total's change.
 // Standard measures to start with (RISK_STANDARD; where each comes from: RiskMonitorEditor's
@@ -321,8 +321,8 @@ export const isTrendGroup = (g: LineGroup): g is TrendGroup => g === "priceTrend
 export const trendTermOf = (l: KeyLine) => TERMS[Math.floor(l.level / 3)];
 export const trendDirOf = (l: KeyLine) => TREND_LEVELS[l.level % 3];
 // A sell card is for one section, as a buy card is, and a deck has one of each at most:
-//  - Cut profit: sells a holding once its gain since it was bought reaches `gain`% (20 to start).
-//  - Cut loss: sells a holding once it has lost `loss`% since it was bought (−10 to start).
+//  - Cut profit: sells a holding once its gain since it was bought reaches `gain`% (10 to start).
+//  - Cut loss: sells a holding once it has lost `loss`% since it was bought (−15 to start).
 //  - Long term holding: keeps a holding from ever being sold (by either of those) while it is one to
 //    hold for the long term: its dividend stable (its dividend's risk level, from the risk monitor,
 //    no higher than `dividendRisk`: low, stable over every term, to start) and its dividend worth
@@ -332,16 +332,21 @@ export type SellSection = "profit" | "loss" | "hold";
 export const SELL_SECTIONS: SellSection[] = ["profit", "loss", "hold"];
 // (A listing kept by name: enough to show it as the Sandbox's chosen ones are, its badge and all.)
 export type KeptListing = { symbol: string; name: string; kind: string; color: string; mark: string };
+// (`every`: how often a cut profit or cut loss card checks what is held: each day, week or month;
+// each day, to start.)
+export type SellCheck = "day" | "week" | "month";
+export const SELL_CHECKS: SellCheck[] = ["day", "week", "month"];
 export type SellNeeds = {
   section?: SellSection;
+  every?: SellCheck;
   gain?: number;
   loss?: number;
   dividendRisk?: "low" | "medium";
   yieldMin?: number;
   keep?: KeptListing[];
 };
-export const GAIN_RANGE = { standard: 20, min: 1, max: 500, step: 1, big: 5 } as const;
-export const LOSS_RANGE = { standard: -10, min: -95, max: -1, step: 1, big: 5 } as const;
+export const GAIN_RANGE = { standard: 10, min: 1, max: 500, step: 1, big: 5 } as const;
+export const LOSS_RANGE = { standard: -15, min: -95, max: -1, step: 1, big: 5 } as const;
 export const YIELD_RANGE = { standard: 3, min: 0.5, max: 15, step: 0.5 } as const;
 const within = (n: unknown, r: { standard: number; min: number; max: number }) =>
   typeof n === "number" && n >= r.min && n <= r.max ? n : r.standard;
@@ -351,6 +356,12 @@ export const lossOf = (needs: SellNeeds | undefined) => within(needs?.loss, LOSS
 export const yieldMinOf = (needs: SellNeeds | undefined) => within(needs?.yieldMin, YIELD_RANGE);
 export const dividendRiskOf = (needs: SellNeeds | undefined) => needs?.dividendRisk ?? "low";
 export const keepOf = (needs: SellNeeds | undefined) => needs?.keep ?? [];
+export const sellCheckOf = (needs: SellNeeds | undefined): SellCheck => needs?.every ?? "day";
+// Whether a sell card checks on day `day`: the long term holding card (which only keeps) always; a
+// cut profit or cut loss card on the first day of its every day, week (5 trading days) or month (21).
+const SELL_CHECK_DAYS: Record<SellCheck, number> = { day: 1, week: 5, month: 21 };
+export const sellChecksOn = (card: DeckCard, day: number) =>
+  sellSectionOf(card.sell) === "hold" || (day - 1) % SELL_CHECK_DAYS[sellCheckOf(card.sell)] === 0;
 // The sections the deck's sell cards don't have yet.
 export const freeSellSections = (cards: DeckCard[]) =>
   SELL_SECTIONS.filter((k) => !cards.some((c) => c.kind === "sell" && sellSectionOf(c.sell) === k));
@@ -490,21 +501,23 @@ export const canAvoid = (needs: BuyNeeds | undefined, line: KeyLine) =>
 // avoided; the rest after, in their own order. (Levels: a term's place times three, then rising 0,
 // steady 1, falling 2.) Buying at a dip: growing over the long term, best fallen lately (over the
 // medium term, then the short), never one steady or falling over the long term. Buying steady: rising
-// over each term, never one falling over any.
+// over each term, falling lately (over the medium term, then the short) last, never one falling over
+// the long term. (`last`: put at the bottom, in this order, above those avoided.)
 export type TrendPreset = "dip" | "steady";
-export const TREND_PRESETS: Record<TrendPreset, { first: number[]; avoid: number[] }> = {
+export const TREND_PRESETS: Record<TrendPreset, { first: number[]; last?: number[]; avoid: number[] }> = {
   dip: { first: [6, 5, 2], avoid: [7, 8] },
-  steady: { first: [0, 3, 6], avoid: [2, 5, 8] },
+  steady: { first: [0, 3, 6], last: [5, 2], avoid: [8] },
 };
 const presetLines = (p: TrendPreset) => {
   const id = (level: number) => `priceTrend:${level}`;
-  const { first, avoid } = TREND_PRESETS[p];
-  const rest = Array.from({ length: 9 }, (_, l) => l).filter((l) => !first.includes(l) && !avoid.includes(l));
-  return { order: [...first, ...rest].map(id), avoid: avoid.map(id) };
+  const { first, last = [], avoid } = TREND_PRESETS[p];
+  const rest = Array.from({ length: 9 }, (_, l) => l).filter((l) => !first.includes(l) && !last.includes(l) && !avoid.includes(l));
+  return { order: [...first, ...rest, ...last].map(id), avoid: avoid.map(id) };
 };
-// The dividend table's one preset, a stable dividend: none falling over the medium or long term
-// (the rest in their own order). Set, it turns the table on.
-const STABLE_DIVIDEND = { first: [] as number[], avoid: [5, 8] };
+// The dividend table's one preset, a stable dividend: the longer the term it grew or held over, the
+// better (rising, then steady: long term, medium, then short); falling over the short term, then the
+// medium, last; never one falling over the long term. Set, it turns the table on.
+const STABLE_DIVIDEND = { first: [6, 7, 3, 4, 0, 1, 2, 5], avoid: [8] };
 const tableLines = (group: TrendGroup, { first, avoid }: { first: number[]; avoid: number[] }) => {
   const id = (level: number) => `${group}:${level}`;
   const rest = Array.from({ length: 9 }, (_, l) => l).filter((l) => !first.includes(l) && !avoid.includes(l));
@@ -538,11 +551,11 @@ export const withStableDividend = (needs: BuyNeeds) => ({
 export const isStableDividend = (needs: BuyNeeds) =>
   !!needs.dividendTrend && tableIs(needs, "dividendTrend", tableLines("dividendTrend", STABLE_DIVIDEND));
 // A risk preference card's preset, risk averse, one for each of its tables: the key lines' (low risk
-// first, price then dividend, then medium; high avoided), and the CSA's (low, then low to medium,
-// then medium; medium to high and high avoided).
+// first, price then dividend, then medium; a high-risk dividend last; a high-risk price avoided), and
+// the CSA's (low, then low to medium, then medium; medium to high and high avoided).
 export type RiskTable = "risk" | "csa";
 const RISK_AVERSE: Record<RiskTable, { order: string[]; avoid: string[] }> = {
-  risk: { order: ["price:0", "dividend:0", "price:1", "dividend:1"], avoid: ["price:2", "dividend:2"] },
+  risk: { order: ["price:0", "dividend:0", "price:1", "dividend:1", "dividend:2"], avoid: ["price:2"] },
   csa: { order: ["csa:0", "csa:1", "csa:2"], avoid: ["csa:3", "csa:4"] },
 };
 const RISK_TABLE_GROUPS: Record<RiskTable, LineGroup[]> = { risk: ["price", "dividend"], csa: ["csa"] };
@@ -957,10 +970,14 @@ export type Saved = { decks: Strategy[]; open: number; editing: Record<number, n
 // every deck (read from this browser, so only once the page is up).
 export const withBack = (d: Strategy): Strategy => (isDeckBack(d.back) ? d : { ...d, back: oldDeckBack() });
 
-// The ETF sample: the deck every shelf starts with, kept first and never deleted. For now it is
-// empty: no cards (not even a target) and no plan. Its id is its own (below zero, where
-// the decks made on the page never go). A shelf with an older one (SAMPLE_VERSION) has it replaced
-// as it is read.
+// The ETF sample: the default strategy, the same for everyone (signed in or not), built here and
+// never kept or changed in a browser: read-only on the Strategies page (a copy can be made to edit),
+// first on every shelf, and the Sandbox's strategy to start with. A cautious, all-round ETF
+// strategy: any ETF; it starts with a report, then reviews its ranking every month; it buys low
+// risk (risk averse, the CSA's ratings too), steady trends with a stable dividend, and keeps the top
+// four in a custom split (the first 7/12 of the fund, the second 3/12, the third and fourth 1/12 each); it takes profit at +25% and cuts a loss at −20% (wider than a new card's, to let steady winners grow and ride out ordinary dips), each checked monthly, and
+// holds a steady dividend payer for the long term. Its id is its own (below zero, where the decks made on the page never
+// go), and so are its cards'.
 export const SAMPLE_ID = -1;
 const SAMPLE_VERSION = "4";
 const SAMPLE_KEY = "canetf-strategy-sample";
@@ -976,13 +993,46 @@ export const etfSample = (): Strategy => ({
   back: "classic",
   plan: { ...EMPTY_PLAN },
   rules: [],
+  target: { ...DEFAULT_TARGET },
+  cards: [
+    { id: -101, kind: "starting", starting: { then: "report" } },
+    { id: -102, kind: "frequency", name: "Monthly review", frequency: { every: "month", then: "report", reallocate: false } },
+    {
+      id: -103,
+      kind: "buy",
+      name: "Low risk",
+      buy: withRiskAverse(withRiskAverse({ section: "risk", csa: true }, "risk"), "csa"),
+    },
+    { id: -104, kind: "buy", name: "Steady trend", buy: withStableDividend(withTrendPreset({ section: "trend" }, "steady")) },
+    {
+      id: -105,
+      kind: "buy",
+      name: "Weighted split",
+      buy: { section: "portfolio", plan: "custom", hold: 4, slices: 12, portions: [7, 3, 1, 1] },
+    },
+    { id: -106, kind: "sell", name: "Take profit", sell: { section: "profit", gain: 25, every: "month" } },
+    { id: -107, kind: "sell", name: "Cut loss", sell: { section: "loss", loss: -20, every: "month" } },
+    { id: -108, kind: "sell", name: "Long term holds", sell: { section: "hold", dividendRisk: "low", yieldMin: 3 } },
+  ],
 });
-// The decks with the ETF sample first (its kept form, unless older than this one's), the old
-// examples taken off.
-export function withSample(decks: Strategy[], current = sampleCurrent()) {
-  const kept = decks.find((d) => d.sample);
+// The decks with the ETF sample first (always this one, whatever was kept of it before), the old
+// examples taken off. (`current`: kept for callers from before the sample was fixed.)
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function withSample(decks: Strategy[], current = true) {
   const rest = decks.filter((d) => !d.sample && !OLD_EXAMPLES.includes(d.name));
-  return [kept && current ? kept : etfSample(), ...rest];
+  return [etfSample(), ...rest];
+}
+// A copy of the ETF sample to keep and edit: a deck of one's own (`id`, and its cards' ids from
+// `nextId`), no longer the sample.
+export function sampleCopy(id: number, nextId: () => number): Strategy {
+  const sample = etfSample();
+  return {
+    ...sample,
+    id,
+    name: "My ETF strategy",
+    sample: false,
+    cards: (sample.cards ?? []).map((c) => ({ ...c, id: nextId() })),
+  };
 }
 // Whether the shelf kept in this browser has this version of the sample. (Read before the shelf
 // is marked with it, markSample.)

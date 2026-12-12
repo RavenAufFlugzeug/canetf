@@ -18,7 +18,7 @@
 // value, fees, policy changes) never hold.
 
 import { kindOf } from "@/lib/sandbox";
-import { cardsNothing, cardsRunnable, decideCards, usesCards, type RunReport } from "@/lib/cardRun";
+import { cardChecksOn, cardsNothing, cardsRunnable, decideCards, usesCards, type RunReport } from "@/lib/cardRun";
 import {
   actionOf,
   actionText,
@@ -156,8 +156,8 @@ function inScope(deck: Strategy, p: { kind: string; symbol: string }) {
 // next day after `day` that one does: the days between, it has nothing to decide. (A card that
 // acts once looks no more once it has, by what the strategy has kept, `state`.)
 export function checksOn(deck: Strategy, day: number, state?: RunState) {
-  // (A deck of cards looks every day: its sell cards may sell any day.)
-  if (usesCards(deck)) return true;
+  // (A deck of cards: on the days it can act, cardChecksOn.)
+  if (usesCards(deck)) return cardChecksOn(deck, day, state);
   const years = num(deck.plan?.buildYears);
   if (years !== null && years > 0 && day - 1 === years * YEAR) return true;
   return deck.rules.some(

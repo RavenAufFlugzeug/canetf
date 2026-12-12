@@ -1,9 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useSandboxSwap } from "@/components/SandboxSwap";
 import { sandboxHref, type Choices } from "@/lib/sandbox";
 import { button, field } from "@/lib/ui";
+
+// The date being typed in the start field, shared with what is said of the start (StartNotes), so
+// what is said of the start set fades away as soon as another is typed (it is about the old one).
+const Draft = createContext<{ date: string; setDate: (d: string) => void } | null>(null);
+export function StartDraft({ start, children }: { start: string | null; children: React.ReactNode }) {
+  const [date, setDate] = useState(start ?? "");
+  return <Draft.Provider value={{ date, setDate }}>{children}</Draft.Provider>;
+}
+// What is said of the start set (who joins late, who is left out): shown while the field holds
+// that start; folded away while another date is in it, not set yet.
+export function StartNotes({ start, children }: { start: string | null; children: React.ReactNode }) {
+  const draft = useContext(Draft);
+  const current = !draft || draft.date === (start ?? "");
+  return (
+    <div
+      aria-hidden={!current}
+      className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        current ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+      }`}
+    >
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  );
+}
 
 // The day a custom test starts on (the Sandbox's Custom mode): a date, set with its button,
 // which goes to the Sandbox's address with it (keeping the other choices) as the area below
@@ -21,7 +45,10 @@ export default function SandboxStart({
   swaps: string;
 }) {
   const { change, pending, leaving } = useSandboxSwap();
-  const [date, setDate] = useState(start ?? "");
+  const draft = useContext(Draft);
+  const [own, setOwn] = useState(start ?? "");
+  const date = draft ? draft.date : own;
+  const setDate = draft ? draft.setDate : setOwn;
   const today = new Date().toISOString().slice(0, 10);
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today;
   const setting = pending && leaving === swaps;

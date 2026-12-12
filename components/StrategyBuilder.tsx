@@ -44,6 +44,7 @@ import {
   SAMPLE_ID,
   withBack,
   withSample,
+  sampleCopy,
   sampleCurrent,
   ETF_HOLDINGS,
   cardName,
@@ -119,6 +120,7 @@ import {
   type KeptListing,
   SELL_SECTIONS,
   sellSectionOf,
+  sellCheckOf,
   freeSellSections,
   gainOf,
   lossOf,
@@ -252,6 +254,9 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
   const [draftBuy, setDraftBuy] = useState<BuyNeeds>({});
   // (A sell card being made: its section so far.)
   const [draftSell, setDraftSell] = useState<SellNeeds>({});
+  // (A starting or frequency card being made: its settings so far, from the defaults.)
+  const [draftStarting, setDraftStarting] = useState<StartingNeeds>({});
+  const [draftFrequency, setDraftFrequency] = useState<FrequencyNeeds>({});
   // (A buy or sell card being made with no free section chosen.)
   const draftSectionProblem = (cards: DeckCard[]) =>
     (draft === "buy" && !(draftBuy.section && freeSections(cards).includes(draftBuy.section))) ||
@@ -260,9 +265,12 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
       : null;
   const startDraft = (kind: CardKind | "target") =>
     guard(() => {
+      if (deck?.sample) return;
       setDraftTarget(DEFAULT_TARGET);
       setDraftBuy(kind === "buy" ? { section: freeSections(deck?.cards ?? [])[0] } : {});
       setDraftSell(kind === "sell" ? { section: freeSellSections(deck?.cards ?? [])[0] } : {});
+      setDraftStarting({});
+      setDraftFrequency({});
       if (kind !== "target") setDraftName(freshName(deck?.cards ?? [], kind));
       setDraft(kind);
     });
@@ -357,8 +365,10 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
   }, [saved, loaded]);
 
   const deck = saved.decks.find((d) => d.id === saved.open) ?? saved.decks[0];
+  // (The ETF sample is never changed: it is the same for everyone.)
   const setDeck = (change: (d: Strategy) => Strategy) =>
-    setSaved((s) => ({ ...s, decks: s.decks.map((d) => (d.id === s.open ? change(d) : d)) }));
+    setSaved((s) => ({ ...s, decks: s.decks.map((d) => (d.id === s.open && !d.sample ? change(d) : d)) }));
+  const locked = !!deck?.sample;
   const set = (change: Partial<Strategy>) => setDeck((d) => ({ ...d, ...change }));
   const openDeck = (id: number) =>
     guard(() => {
@@ -393,6 +403,8 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
       ...(named(draft) ? { name: draftName.trim() } : {}),
       ...(draft === "buy" ? { buy: draftBuy } : {}),
       ...(draft === "sell" ? { sell: draftSell } : {}),
+      ...(draft === "starting" ? { starting: draftStarting } : {}),
+      ...(draft === "frequency" ? { frequency: draftFrequency } : {}),
     };
     setDeck((d) => (canAdd(d.cards ?? [], draft) ? { ...d, cards: [...(d.cards ?? []), card] } : d));
     setDraft(null);
@@ -460,23 +472,33 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                 card is in the card's editor. */}
             <div className="flex items-start gap-4">
               <div className="flex min-w-0 flex-1 flex-wrap items-end gap-x-6 gap-y-4">
-                <label className={`flex min-w-48 flex-1 flex-col gap-1.5 ${LABEL}`}>
-                  Strategy name
-                  <input
-                    value={deck.name}
-                    onChange={(e) => set({ name: e.target.value })}
-                    placeholder="e.g. Tech dip buyer"
-                    className={`${FIELD} normal-case tracking-normal`}
-                  />
-                </label>
+                {locked ? (
+                  <div className="flex min-w-48 flex-1 flex-col gap-1.5">
+                    <p className={LABEL}>Strategy name</p>
+                    <p className="flex h-9 items-center gap-2 text-sm font-semibold text-slate-900">
+                      {deck.name}
+                      <span className={`${TAG_SHAPE} border border-slate-300 text-slate-600`}>Read-only</span>
+                    </p>
+                  </div>
+                ) : (
+                  <label className={`flex min-w-48 flex-1 flex-col gap-1.5 ${LABEL}`}>
+                    Strategy name
+                    <input
+                      value={deck.name}
+                      onChange={(e) => set({ name: e.target.value })}
+                      placeholder="e.g. Tech dip buyer"
+                      className={`${FIELD} normal-case tracking-normal`}
+                    />
+                  </label>
+                )}
                 {/* Its colour: one of the families the Search page's charts are coloured in,
                     chosen the same way (with its diamonds), level with the name's field. Only
                     for Classic (the other designs are red only): it folds away, fading, for them. */}
                 <div
                   className="fade-slot"
-                  data-off={deckBack(deck) === "classic" ? undefined : ""}
-                  inert={deckBack(deck) !== "classic"}
-                  aria-hidden={deckBack(deck) !== "classic"}
+                  data-off={deckBack(deck) === "classic" && !locked ? undefined : ""}
+                  inert={deckBack(deck) !== "classic" || locked}
+                  aria-hidden={deckBack(deck) !== "classic" || locked}
                 >
                   <div className="flex flex-col gap-1.5">
                     <p className={LABEL}>Deck colour</p>
@@ -490,7 +512,16 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                   </div>
                 </div>
               </div>
-              {/* (The ETF sample stays.) */}
+              {/* (The ETF sample stays; it can be copied, to a deck of one's own, signed in.) */}
+              {deck.sample && !preview && (
+                <button
+                  type="button"
+                  onClick={() => addDeck(sampleCopy(next++, () => next++))}
+                  className={`shrink-0 ${button("secondary", "xs")}`}
+                >
+                  Copy to my decks
+                </button>
+              )}
               {!deck.sample && (
                 <button
                   type="button"
@@ -510,9 +541,11 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
               <span key={deckBack(deck)} className="text-fade-in text-sm font-semibold text-slate-900">
                 {DECK_BACKS.find((b) => b.value === deckBack(deck))?.label}
               </span>
-              <button type="button" onClick={() => setDesigning(true)} className={button("secondary", "xs")}>
-                Change
-              </button>
+              {!locked && (
+                <button type="button" onClick={() => setDesigning(true)} className={button("secondary", "xs")}>
+                  Change
+                </button>
+              )}
             </div>
             {designing && (
               <DesignPopup
@@ -654,7 +687,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                               section={view === "buy" ? draftBuy.section : view === "sell" ? draftSell.section : undefined}
                             />
                           </div>
-                        ) : canAdd(cards, view) ? (
+                        ) : locked ? null : canAdd(cards, view) ? (
                           <div>
                             <AddCardSlot onAdd={() => startDraft(view)} />
                           </div>
@@ -668,7 +701,14 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                       </>
                     )}
                   </div>
-                  <div key={draft ? "draft" : editing ? editing.id : view} className="view-in mt-6 border-t border-slate-100 pt-6 empty:hidden">
+                  {/* (On the ETF sample, what would change it can't be used, marked so: what only changes
+                      what is shown, data-view, can, as can what explains. Nothing it changes is kept
+                      anyway: setDeck.) */}
+                  <div
+                    key={draft ? "draft" : editing ? editing.id : view}
+                    data-locked={locked || undefined}
+                    className="view-in mt-6 border-t border-slate-100 pt-6 empty:hidden"
+                  >
                     {draft === "target" ? (
                       <DraftEditor label="Target" onSave={saveDraft} onDiscard={() => setDraft(null)}>
                         <TargetEditor
@@ -707,6 +747,10 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                             )}
                             onChange={(section) => setDraftSell({ section })}
                           />
+                        ) : draft === "starting" ? (
+                          <StartingCardEditor needs={draftStarting} onChange={setDraftStarting} />
+                        ) : draft === "frequency" ? (
+                          <FrequencyCardEditor needs={draftFrequency} onChange={setDraftFrequency} />
                         ) : null}
                       </DraftEditor>
                     ) : indicatorId !== null ? (
@@ -724,7 +768,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                       target && targetChosen ? (
                         <>
                           <TargetEditor target={target} onTarget={(change) => set({ target: { ...target, ...change } })} />
-                          <DiscardCardButton onDiscard={() => setDiscarding({ id: TARGET_ID, name: "Range of Application" })} />
+                          {!locked && <DiscardCardButton onDiscard={() => setDiscarding({ id: TARGET_ID, name: "Range of Application" })} />}
                         </>
                       ) : null
                     ) : editing ? (
@@ -757,17 +801,15 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                         ) : (
                           <p className="mt-3 text-sm text-slate-500">What this card does is coming soon.</p>
                         )}
-                        <DiscardCardButton
-                          onDiscard={() => setDiscarding({ id: editing.id, name: cardName(editing) })}
-                          onSave={
-                            view === "buy" || view === "sell"
-                              ? () => {
-                                  setSavedNote(cardName(editing));
-                                  setChosen(null);
-                                }
-                              : undefined
-                          }
-                        />
+                        {!locked && (
+                          <DiscardCardButton
+                            onDiscard={() => setDiscarding({ id: editing.id, name: cardName(editing) })}
+                            onSave={() => {
+                              setSavedNote(cardName(editing));
+                              setChosen(null);
+                            }}
+                          />
+                        )}
                       </section>
                     ) : null}
                   </div>
@@ -1386,8 +1428,9 @@ const NAICS_CODES = NAICS_GROUPS.map((g) => g.code);
 // A monitor's editor (the risk monitor's: its stable range; the trend monitor's: its rise and fall). What it reports, in a line; then a menu of Price or Dividend, and
 // under it one of the short, medium or long term. For the term chosen: how long it is, then its two
 // answers, each a pair that can't both hold: its direction, Rise (a positive change) or Fall (a
-// negative one); and its movement, Stable (staying between a negative and a positive change) or
-// else Fluctuate (going past them: the same range). The standard measures to start with, and a way back to them. See RiskMonitor
+// negative one); and its movement, Stable (for a price, its volatility over the term, the standard
+// deviation of its returns, within a range; for a dividend, its change within it) or else Fluctuate
+// (past it: the same range). The standard measures to start with, and a way back to them. See RiskMonitor
 // (lib/strategy.ts).
 function RiskMonitorEditor({
   kind,
@@ -1464,11 +1507,11 @@ function RiskMonitorEditor({
         </p>
       </div>
       {kind === "risk" && (
-        <div className="mt-5 flex">
+        <div data-view className="mt-5 flex">
           <SlideTabs label="ETF or company share" value={picked.asset} onChange={(a) => pick({ ...picked, asset: a })} options={ASSETS} />
         </div>
       )}
-      <div className={`${kind === "risk" ? "mt-3" : "mt-5"} flex`}>
+      <div data-view className={`${kind === "risk" ? "mt-3" : "mt-5"} flex`}>
         <SlideTabs
           label="Price or dividend"
           value={picked.measure}
@@ -1476,7 +1519,7 @@ function RiskMonitorEditor({
           options={RISK_MEASURES}
         />
       </div>
-      <div className="mt-3 flex">
+      <div data-view className="mt-3 flex">
         <SlideTabs label="Which term" size="xs" value={picked.term} onChange={(t) => pick({ ...picked, term: t })} options={RISK_TERMS} />
       </div>
       <div key={`${asset}-${measure}-${term}`} className={`${switching ? "view-out" : "view-in"} mt-5 max-w-2xl`}>
@@ -1565,13 +1608,13 @@ function RiskMonitorEditor({
             <>
               <li className={ANSWER_ROW}>
                 <Answer word="Stable" level />
-                Its swings stayed within
+                Its volatility over the term was within
                 <MarketFigure value={m.market ?? MARKET_LINE.standard} label="Stable within" onChange={(market) => update({ market })} />
                 the market&apos;s
               </li>
               <li className={ANSWER_ROW}>
                 <Answer word="Fluctuate" />
-                Its swings went past
+                Its volatility over the term went past
                 <MarketFigure value={m.market ?? MARKET_LINE.standard} label="Fluctuate past" onChange={(market) => update({ market })} />
                 the market&apos;s
               </li>
@@ -1580,14 +1623,14 @@ function RiskMonitorEditor({
             <>
           <li className={ANSWER_ROW}>
             <Answer word="Stable" level />
-            Its swings stayed within
+            {measure === "price" ? "Its volatility over the term was within" : "Its change stayed within"}
             <SignedFigure value={f.steady.down} sign={-1} label="Stable from" onChange={(down) => setFigures({ steady: { ...f.steady, down } })} />
             and
             <SignedFigure value={f.steady.up} sign={1} label="Stable to" onChange={(up) => setFigures({ steady: { ...f.steady, up } })} />
           </li>
           <li className={ANSWER_ROW}>
             <Answer word="Fluctuate" />
-            Its swings went past
+            {measure === "price" ? "Its volatility over the term went past" : "Its change went past"}
             <SignedFigure value={f.steady.down} sign={-1} label="Fluctuate below" onChange={(down) => setFigures({ steady: { ...f.steady, down } })} />
             or
             <SignedFigure value={f.steady.up} sign={1} label="Fluctuate above" onChange={(up) => setFigures({ steady: { ...f.steady, up } })} />
@@ -1777,6 +1820,22 @@ const DIVIDEND_RISK = [
   { value: "low", label: "Low risk" },
   { value: "medium", label: "Low or medium risk" },
 ] as const;
+// How often a cut profit or cut loss card checks what is held.
+const SELL_CHECK_OPTIONS = [
+  { value: "day", label: "Every day" },
+  { value: "week", label: "Every week" },
+  { value: "month", label: "Every month" },
+] as const;
+function SellCheckPicker({ needs, onChange }: { needs: SellNeeds; onChange: (needs: SellNeeds) => void }) {
+  return (
+    <>
+      <p className={`mt-6 ${LABEL}`}>Check</p>
+      <div className="mt-2 flex">
+        <SlideTabs label="How often it checks" value={sellCheckOf(needs)} onChange={(every) => onChange({ ...needs, every })} options={SELL_CHECK_OPTIONS} />
+      </div>
+    </>
+  );
+}
 function SellCardEditor({ needs, onChange }: { needs: SellNeeds; onChange: (needs: SellNeeds) => void }) {
   const section = sellSectionOf(needs);
   // (Whether the dividend yield's pop-up is up.)
@@ -1790,6 +1849,7 @@ function SellCardEditor({ needs, onChange }: { needs: SellNeeds; onChange: (need
           <div className="mt-2 flex">
             <SignedFigure value={gainOf(needs)} sign={1} range={GAIN_RANGE} label="Gain to sell at" onChange={(gain) => onChange({ ...needs, gain })} />
           </div>
+          <SellCheckPicker needs={needs} onChange={onChange} />
         </>
       ) : section === "loss" ? (
         <>
@@ -1797,6 +1857,7 @@ function SellCardEditor({ needs, onChange }: { needs: SellNeeds; onChange: (need
           <div className="mt-2 flex">
             <SignedFigure value={lossOf(needs)} sign={-1} range={LOSS_RANGE} label="Loss to sell at" onChange={(loss) => onChange({ ...needs, loss })} />
           </div>
+          <SellCheckPicker needs={needs} onChange={onChange} />
         </>
       ) : (
         <>
@@ -2926,11 +2987,21 @@ function Switch({ on, onChange, label, disabled = false }: { on: boolean; onChan
 // as it set it. The trend preference's (its price table's two, its dividend table's one) and the
 // risk preference's (risk averse, for its key lines and for the CSA's).
 type PresetTile = TrendPreset | "dividend" | "averse" | "averseCsa";
-const PRESET_INFO: Record<PresetTile, { name: string; first?: string; avoid: string }> = {
+const PRESET_INFO: Record<PresetTile, { name: string; first?: string; last?: string; avoid: string }> = {
   dip: { name: "Buy the dip", first: "Long term rising; medium or short term falling", avoid: "Long term steady or falling" },
-  steady: { name: "Buy steady", first: "Rising over every term", avoid: "Falling over any term" },
-  dividend: { name: "Stable dividend", avoid: "Dividend falling over the medium or long term" },
-  averse: { name: "Risk averse", first: "Low risk", avoid: "High risk" },
+  steady: {
+    name: "Buy steady",
+    first: "Rising over every term",
+    last: "Falling over the medium or short term",
+    avoid: "Falling over the long term",
+  },
+  dividend: {
+    name: "Stable dividend",
+    first: "Rising, then steady: long term, medium, then short",
+    last: "Falling over the short term, then the medium",
+    avoid: "Falling over the long term",
+  },
+  averse: { name: "Risk averse", first: "Low risk", last: "High-risk dividend", avoid: "High-risk price" },
   averseCsa: { name: "Risk averse", first: "Low risk", avoid: "Medium to high and high risk" },
 };
 const presetOn = (needs: BuyNeeds, p: PresetTile) =>
@@ -3008,6 +3079,11 @@ function Presets({
                 {info.first && (
                   <span className="mt-1 block text-xs text-slate-600">
                     <span className="font-semibold text-emerald-700">Prefer:</span> {info.first}
+                  </span>
+                )}
+                {info.last && (
+                  <span className="mt-0.5 block text-xs text-slate-600">
+                    <span className="font-semibold text-amber-600">Last:</span> {info.last}
                   </span>
                 )}
                 <span className={`${info.first ? "mt-0.5" : "mt-1"} block text-xs text-slate-600`}>
@@ -3107,6 +3183,7 @@ function TargetSummary({ target, onOpen }: { target: Target | undefined; onOpen:
         </span>
         <button
           type="button"
+          data-view
           onClick={onOpen}
           className={`shrink-0 ${button("secondary", "xs")}`}
         >
@@ -3295,6 +3372,7 @@ function KeyLineTable({
                 <KeyLineMark line={line} avoided={avoided} />
                 <button
                   type="button"
+                  data-view
                   onClick={() => onAbout(line)}
                   className={`rounded-sm text-left text-sm font-semibold transition-colors duration-300 ${FOCUS_RING} ${
                     avoided
@@ -3544,7 +3622,7 @@ function TermsNow({
       </div>
       <p className="mt-1.5 text-xs text-slate-500">
         {source === "price"
-          ? "Stable: its swings over the term (its volatility, as the CSA measures a fund's) stayed within that. A steady climb or fall isn't a swing."
+          ? "Stable: its volatility over the term (the standard deviation of its returns, as the CSA measures a fund's) was within that; the narrower side counts. A steady climb or fall isn't volatility."
           : "Stable: the change stayed within that."}
       </p>
       {/* Where these standards are set, and a way there. */}
@@ -3893,6 +3971,7 @@ function InfoButton({ onClick, text = "Default" }: { onClick: () => void; text?:
   return (
     <button
       type="button"
+      data-view
       onClick={onClick}
       className={`group ${QUIET_BUTTON}`}
     >
@@ -4108,7 +4187,7 @@ function StandardNotes({
         medium: (
           <p>
             {b("±11% over the medium term.")}{" "}The CSA&apos;s low-to-medium ceiling itself: 11% yearly volatility, over
-            one year. A fund whose swings stayed within it moved no more than a low-to-medium fund normally does.
+            one year. A fund whose volatility over a year was within it swung no more than a low-to-medium fund normally does.
           </p>
         ),
         long: (

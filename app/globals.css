@@ -4138,3 +4138,73 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
     animation: none;
   }
 }
+
+/* A read-only card's editor (the ETF sample's, components/StrategyBuilder.tsx): what would change
+   it can't be clicked, typed in or dragged, and looks so; what only changes what is shown, or
+   explains, (data-view, and all inside it) still can. */
+[data-locked] :is(input, select, textarea, button, [role="switch"], [role="radio"], [draggable="true"], svg[viewBox]):not([data-view], [data-view] *) {
+  pointer-events: none;
+}
+[data-locked] :is(input, select, textarea, button, [role="switch"], [role="radio"]):not([data-view], [data-view] *) {
+  opacity: 0.6;
+}
+
+/* The strategy report's ranking (components/StrategyReport.tsx): one new to it unlocked, as in a
+   game: its tag gold, a shine sweeping across it and a soft glow breathing round it, its row lit gold
+   for a moment as it comes in. One dropped out of it: greyed, its tag grey. */
+.tag-unlocked {
+  color: #713f12;
+  background: linear-gradient(110deg, #f59e0b 0%, #fcd34d 35%, #fffbeb 50%, #fcd34d 65%, #f59e0b 100%);
+  background-size: 250% 100%;
+  box-shadow: 0 0 0 1px rgb(217 119 6 / 0.55), 0 0 8px 1px rgb(251 191 36 / 0.55);
+  animation:
+    unlock-shine 2.4s linear infinite,
+    unlock-glow 1.8s ease-in-out infinite;
+}
+@keyframes unlock-shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+@keyframes unlock-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px rgb(217 119 6 / 0.55), 0 0 6px 0 rgb(251 191 36 / 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgb(217 119 6 / 0.7), 0 0 14px 3px rgb(251 191 36 / 0.75);
+  }
+}
+.row-unlocked {
+  animation: unlock-row 1.6s cubic-bezier(0.22, 1, 0.36, 1) 300ms backwards;
+}
+@keyframes unlock-row {
+  from {
+    background-color: rgb(254 243 199);
+    box-shadow: inset 3px 0 0 rgb(245 158 11);
+  }
+}
+.tag-dropped {
+  color: #475569;
+  background-color: #e2e8f0;
+  box-shadow: 0 0 0 1px rgb(148 163 184 / 0.6);
+}
+.row-dropped {
+  animation: drop-out 700ms ease-out 300ms backwards;
+}
+@keyframes drop-out {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tag-unlocked,
+  .row-unlocked,
+  .row-dropped {
+    animation: none;
+  }
+}
