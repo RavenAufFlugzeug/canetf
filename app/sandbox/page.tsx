@@ -4,6 +4,7 @@ import PickButton from "@/components/PickButton";
 import { type PickCard } from "@/components/PickCards";
 import PickOverview from "@/components/PickOverview";
 import SandboxChooser from "@/components/SandboxChooser";
+import { getAppDb } from "@/lib/appDb";
 import SandboxStart, { StartDraft, StartNotes } from "@/components/SandboxStart";
 import { getChooserPreview } from "@/app/actions/sandbox";
 import { SandboxOpen } from "@/components/SandboxOpen";
@@ -84,7 +85,7 @@ function Step({
 // A place to try things out, Random or Custom (a switch at the top; switching swaps all below
 // it). Random, in five steps. 1: a timeframe, 2: the capital (what the test starts with, and
 // what is added each month, which counts only in a test longer than three months) and 3: how
-// many companies and ETFs to test with (4, 12 or 24), each an ordinary link (the choices live
+// many companies and ETFs to test with (4, 12, 24 or 96), each an ordinary link (the choices live
 // in the address). 4: a random set of that many, all trading through the same stretch of time
 // (from the seed in the address: pickSandboxSet), shown without their names, each named by its
 // kind instead ("TechCompany (1)"), which the player can give aliases; pointing at one shows its
@@ -128,6 +129,15 @@ export default async function SandboxPage({
     custom && typeof params.start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.start) ? params.start : null;
   // Those chosen, as their list shows them (with their general info).
   const chosen = (await Promise.all(symbols.map((s) => getChooserPreview(s)))).filter((c) => c !== null);
+  // The player's watch list (signed in, in Custom mode), oldest first, to add from at once.
+  const watched =
+    custom && user
+      ? (
+          getAppDb().prepare("SELECT symbol FROM watchlist WHERE user_id = ? ORDER BY added_at").all(user.id) as {
+            symbol: string;
+          }[]
+        ).map((r) => r.symbol)
+      : [];
   // From when each can be traded here (a currency's rate to CAD may begin after its first price).
   const tradable = custom ? await getTradableFrom(symbols) : {};
 
@@ -332,7 +342,7 @@ export default async function SandboxPage({
                 {custom ? (
                   <>
                     <Step n={1} title="Companies & ETFs">
-                      <SandboxChooser choices={choices} chosen={chosen} swaps={setKey} />
+                      <SandboxChooser choices={choices} chosen={chosen} swaps={setKey} watched={watched} />
                     </Step>
 
                     <Step n={2} title="Time period" delay={40} id="sandbox-picks">

@@ -935,9 +935,9 @@ function CardFace({
             (() => {
               const Mark = SECTION_MARK[section];
               return (
-                <span className={`${TAG_SHAPE} gap-1 bg-slate-100 text-slate-700`}>
-                  <Mark className="size-2.5" />
-                  {SECTION_SHORT[section]}
+                <span className={`${TAG_SHAPE} max-w-full gap-1 bg-slate-100 text-slate-700`}>
+                  <Mark className="size-2.5 shrink-0" />
+                  <span className="min-w-0 truncate">{SECTION_SHORT[section]}</span>
                 </span>
               );
             })()}
@@ -2533,35 +2533,28 @@ const PICK_COLORS = [
   "#f43f5e", "#f97316", "#facc15", "#84cc16", "#10b981", "#14b8a6",
   "#0ea5e9", "#6366f1", "#8b5cf6", "#d946ef", "#b45309", "#64748b",
 ];
-function PickRibbon({ i, className = "", style }: { i: number; className?: string; style?: React.CSSProperties }) {
+// (`side`: the edge it sticks out of: a plate's top, or a ranking row's left.)
+function PickRibbon({
+  i,
+  className = "",
+  style,
+  side = "top",
+}: {
+  i: number;
+  className?: string;
+  style?: React.CSSProperties;
+  side?: "top" | "left";
+}) {
   return (
     <span
       aria-hidden
-      className={`absolute rounded-t-[3px] ${className}`}
+      className={`absolute ${side === "top" ? "rounded-t-[3px]" : "rounded-l-[3px]"} ${className}`}
       style={{ ...style, backgroundColor: PICK_COLORS[i % PICK_COLORS.length] }}
     />
   );
 }
 
 // Where an open plate sits against its tile, by the way it pops out.
-type PopDir = { v: "up" | "down" | "mid"; h: "left" | "right" | "mid" };
-// (A tile's size, and an open plate's width: for folding one into the other.)
-const TILE = { w: 144, h: 80 };
-const POP_W = 176;
-// The open plate, folded into its tile: clipped to the tile's own box, where the tile sits in it.
-function foldedClip({ v, h }: PopDir) {
-  const dx = POP_W - TILE.w;
-  const [top, bottom] =
-    v === "down" ? ["0px", `calc(100% - ${TILE.h}px)`] : v === "up" ? [`calc(100% - ${TILE.h}px)`, "0px"] : [`calc(50% - ${TILE.h / 2}px)`, `calc(50% - ${TILE.h / 2}px)`];
-  const [left, right] = h === "left" ? [`${dx}px`, "0px"] : h === "right" ? ["0px", `${dx}px`] : [`${dx / 2}px`, `${dx / 2}px`];
-  return `inset(${top} ${right} ${bottom} ${left} round 12px)`;
-}
-// (Its bookmark, where the tile's is: 16px in from the tile's right.)
-const ribbonRight = ({ h }: PopDir) => (h === "left" ? 16 : h === "right" ? 16 + (POP_W - TILE.w) : 16 + (POP_W - TILE.w) / 2);
-const POP_PLACE = {
-  v: { up: "bottom-0 origin-bottom", down: "top-0 origin-top", mid: "top-1/2 -translate-y-1/2" },
-  h: { left: "right-0", right: "left-0", mid: "left-1/2 -translate-x-1/2" },
-} as const;
 
 // What each plate is called: its place among the top holdings.
 const PICK_NAMES = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth"];
@@ -2686,29 +2679,28 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
   const [pointed, setPointed] = useState<number | null>(null);
   const [focused, setFocused] = useState<number | null>(null);
   const openPlate = dragFrom !== null ? (typeof over === "number" ? over : null) : (pointed ?? focused);
-  // Which way the open plate pops out: away from the others, by where it sits among them (the top
-  // row up, the bottom row down, the left column left, the right column right; one row, down; in the
-  // middle, about itself).
-  const plates = useRef<HTMLUListElement>(null);
-  // (Each plate's, kept, so one folding away stays where it opened.)
-  const [popDirs, setPopDirs] = useState<Record<number, PopDir>>({});
-  const dirOf = (i: number): PopDir => popDirs[i] ?? { v: "down", h: "mid" };
-  // (The last one opened stays over the others while it folds away.)
+  // Whether the plates are spread out (pointed at, or tapped) rather than stacked; and so they are,
+  // too, while a piece is dragged or the keyboard is in them.
+  const [spread, setSpread] = useState(false);
+  const fanned = spread || dragFrom !== null || focused !== null;
+  // (A tap elsewhere stacks them again.)
+  useEffect(() => {
+    if (!spread) return;
+    const away = (e: PointerEvent) => {
+      if (e.pointerType === "touch" && !(e.target as Element | null)?.closest("[data-drop]")) setSpread(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [spread]);
+  // (The last one opened stays over the others while it folds away, and no longer.)
   const [lastOpen, setLastOpen] = useState<number | null>(null);
   if (openPlate !== null && openPlate !== lastOpen) setLastOpen(openPlate);
-  useLayoutEffect(() => {
-    if (openPlate === null || !plates.current) return;
-    const tiles = [...plates.current.querySelectorAll<HTMLElement>(":scope > li")];
-    const box = (el: HTMLElement) => ({ top: el.offsetTop, left: el.offsetLeft });
-    const tops = [...new Set(tiles.map((t) => box(t).top))].sort((a, b) => a - b);
-    const lefts = [...new Set(tiles.map((t) => box(t).left))].sort((a, b) => a - b);
-    const me = tiles[openPlate];
-    if (!me) return;
-    const { top, left } = box(me);
-    const v = tops.length < 2 ? "down" : top === tops[0] ? "up" : top === tops[tops.length - 1] ? "down" : "mid";
-    const h = lefts.length < 2 ? "mid" : left === lefts[0] ? "left" : left === lefts[lefts.length - 1] ? "right" : "mid";
-    setPopDirs((d) => (d[openPlate]?.v === v && d[openPlate]?.h === h ? d : { ...d, [openPlate]: { v, h } }));
-  }, [openPlate, portions.length]);
+  // (Once it has folded away, it settles back among the others: nothing marks it.)
+  useEffect(() => {
+    if (openPlate !== null || lastOpen === null) return;
+    const t = window.setTimeout(() => setLastOpen(null), 320);
+    return () => window.clearTimeout(t);
+  }, [openPlate, lastOpen]);
   // (One tapped open stays so until a tap elsewhere.)
   useEffect(() => {
     if (pointed === null) return;
@@ -2795,7 +2787,18 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
 
         {/* The plates: one for each holding, the best placed first. Their pieces can be dragged back
             to the cake, or onto another plate. */}
-        <ul ref={plates} className="flex flex-1 flex-wrap content-start gap-3">
+        {/* At rest, stacked like files (each a slim strip, overlapping the one before); pointed at
+            (or a piece dragged, or the keyboard in it), spread out as the ranking. */}
+        <ol
+          className="ml-14 flex w-96 flex-col"
+          onPointerEnter={(e) => {
+            if (e.pointerType !== "touch") setSpread(true);
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType !== "touch") setSpread(false);
+          }}
+          onPointerDown={() => setSpread(true)}
+        >
           {portions.map((p, i) => {
             const target = dragFrom !== null && over === i && dragFrom !== i;
             const open = openPlate === i;
@@ -2820,29 +2823,38 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
                   if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused((x) => (x === i ? null : x));
                 }}
                 aria-label={`${pickName(i)}: ${p} of ${slices} pieces, ${pct(p)}`}
-                className={`plate-in relative h-20 w-36 rounded-xl ${FOCUS_RING} ${open ? "z-30" : lastOpen === i ? "z-20" : ""}`}
+                className={`plate-in relative w-full rounded-lg transition-[height,margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${FOCUS_RING} ${
+                  fanned ? "h-11" : "h-8"
+                } ${i ? (fanned ? "mt-1.5" : "-mt-2") : ""} ${open ? "z-30" : lastOpen === i ? "z-20" : ""}`}
                 style={{ animationDelay: `${Math.min(i, 6) * 30}ms` }}
               >
-                {/* At rest: its bookmark, its name and its share. */}
+                {/* At rest, a row of the ranking: its bookmark on its left edge, its name, its pieces and
+                    its share. */}
                 <div
-                  className={`relative flex size-full flex-col items-center justify-center rounded-xl border bg-white transition-[border-color,box-shadow] duration-300 ${
-                    target ? "border-slate-900 shadow-md" : "border-slate-200"
-                  }`}
+                  className={`relative flex size-full items-start gap-3 rounded-lg border bg-white pr-3 pl-4 transition-[border-color,box-shadow,padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    fanned ? "pt-[11px]" : "pt-1 shadow-[0_-2px_6px_rgb(15_23_42/0.06)]"
+                  } ${target ? "border-slate-900 shadow-md" : "border-slate-200"} ${open ? "border-slate-900" : ""}`}
                 >
-                  <PickRibbon i={i} className={`-top-2 right-4 h-2 w-5 transition-opacity duration-200 ${open ? "opacity-0" : "opacity-100"}`} />
-                  <span className="text-xs font-semibold text-slate-600">{pickName(i)}</span>
-                  <span className={`text-lg font-semibold tabular-nums ${p ? "text-slate-900" : "text-slate-300"}`}>{pct(p)}</span>
+                  <PickRibbon
+                    i={i}
+                    side="left"
+                    className={`-left-2 w-2 transition-[top,height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${fanned ? "top-2.5 h-6" : "top-1 h-4"}`}
+                  />
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-700">{pickName(i)}</span>
                   <span className="text-[11px] tabular-nums text-slate-400">
                     {p}/{slices}
                   </span>
+                  <span className={`w-12 text-right text-sm font-semibold tabular-nums ${p ? "text-slate-900" : "text-slate-300"}`}>
+                    {pct(p)}
+                  </span>
                 </div>
                 {/* Pointed at (or a piece dragged over it, or reached by the keyboard): the whole plate,
-                    over the others, its pieces to drag, and its minus and plus. It unfolds out of its tile
-                    (from the tile's own box, away from the others) and folds back into it; its shadow
-                    follows its shape. */}
+                    beside the ranking (to its right, so none of it is covered), its pieces to drag, and its
+                    minus and plus. It unfolds out of its row's edge and folds back into it; its shadow
+                    follows its shape. (Its padding bridges the gap, so the pointer can cross to it.) */}
                 <div
                   aria-hidden={!open}
-                  className={`absolute z-20 w-44 ${POP_PLACE.v[dirOf(i).v]} ${POP_PLACE.h[dirOf(i).h]} ${
+                  className={`absolute top-1/2 left-full z-20 w-48 -translate-y-1/2 pl-2 ${
                     open ? "visible" : "pointer-events-none invisible"
                   }`}
                   style={{
@@ -2850,11 +2862,11 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
                     transition: open ? "visibility 0s" : "visibility 0s linear 300ms",
                   }}
                 >
-                  <PickRibbon i={i} className={`-top-2 h-2 w-5 transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} style={{ right: ribbonRight(dirOf(i)) }} />
+                  <PickRibbon i={i} className={`-top-2 right-4 h-2 w-5 transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} />
                   <div
                     className={`flex flex-col items-center gap-1 rounded-xl border bg-white px-2 pt-2 pb-2.5 ${target ? "border-slate-900" : "border-slate-200"}`}
                     style={{
-                      clipPath: open ? "inset(0px 0px 0px 0px round 12px)" : foldedClip(dirOf(i)),
+                      clipPath: open ? "inset(0px 0px 0px 0px round 12px)" : "inset(calc(50% - 22px) 100% calc(50% - 22px) 0px round 12px)",
                       opacity: open ? 1 : 0,
                       transition: open
                         ? "clip-path 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease-out, border-color 300ms"
@@ -2919,7 +2931,7 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
               </li>
             );
           })}
-        </ul>
+        </ol>
       </div>
 
       {/* The piece being dragged, under the pointer (on the page itself, so nothing round it moves

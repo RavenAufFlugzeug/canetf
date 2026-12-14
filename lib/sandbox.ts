@@ -66,7 +66,7 @@ function seeded(text: string) {
 }
 
 // How many companies and ETFs a test can have.
-export const COUNTS = [4, 12, 24];
+export const COUNTS = [4, 12, 24, 96];
 
 // The choices the page starts with: 7 days, $500 and 4 picks.
 export const DEFAULT_RANGE = "7d";
@@ -78,8 +78,8 @@ export const DEFAULT_COUNT = 4;
 export const SEEDS = 1_000_000;
 export const newSeed = () => Math.floor(Math.random() * SEEDS);
 
-// The most listings a set chosen by hand can have (as many as the largest random one).
-export const MOST_CHOSEN = Math.max(...COUNTS);
+// The most listings a set chosen by hand can have (kept to what the page can load at once).
+export const MOST_CHOSEN = 144;
 
 // (`custom`: the listings are chosen by hand, `symbols`, and the test starts on `start`, rather
 // than a random set at a random time.)
@@ -93,6 +93,24 @@ export type Choices = {
   symbols?: string[];
   start?: string;
 };
+
+// The last custom set tested in this browser (its listings, start and length), kept as a test
+// starts, to use again (SandboxChooser's Use last set).
+export type LastSet = { symbols: string[]; start: string; range?: string };
+const LAST_SET = "canetf-sandbox-last-set";
+export function saveLastSet(set: LastSet) {
+  try {
+    localStorage.setItem(LAST_SET, JSON.stringify(set));
+  } catch {}
+}
+export function readLastSet(): LastSet | null {
+  try {
+    const kept = JSON.parse(localStorage.getItem(LAST_SET) ?? "null") as LastSet | null;
+    return kept && Array.isArray(kept.symbols) && kept.symbols.length && typeof kept.start === "string" ? kept : null;
+  } catch {
+    return null;
+  }
+}
 
 // The Sandbox's address for these choices; those left out aren't made yet (no seed: nothing
 // picked yet; no start: no custom set yet).

@@ -17,13 +17,13 @@ import {
 } from "@/lib/db";
 import { listingOf } from "@/lib/exchanges";
 import { markOn, naicsOf } from "@/lib/naics";
-import { kindOf, TIMEFRAMES } from "@/lib/sandbox";
+import { COUNTS, kindOf, MOST_CHOSEN, TIMEFRAMES } from "@/lib/sandbox";
 
 // The Sandbox's longest timeframe, in trading days (4 years); the most listings a test has;
 // and how far back each one's history goes before Day 1 (five years of trading days, which
 // the chart's longest ranges show).
 const LONGEST = Math.max(...TIMEFRAMES.map((t) => t.days));
-const MOST = 24;
+const MOST = Math.max(...COUNTS, MOST_CHOSEN);
 const HISTORY = 1260;
 
 // The indices into `points` of the days that begin a new year (each the first trading day

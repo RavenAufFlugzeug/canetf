@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useRef, useState } from "react";
+import { createContext, Fragment, useContext, useRef, useState } from "react";
 import Popup from "@/components/Popup";
 import type { RiskWhy, RunReport } from "@/lib/cardRun";
 import { POPUP_OUT_MS } from "@/lib/popup";
@@ -94,7 +94,7 @@ function RankTable({ report }: { report: RunReport }) {
                 </td>
                 <td className="max-w-44 truncate px-2.5 py-2 font-semibold text-slate-900">
                   {r.name}
-                  <span className="ml-1.5 text-xs font-normal text-slate-500">{r.symbol}</span>
+                  <Ticker symbol={r.symbol} />
                 </td>
                 <td className={CELL}>
                   <Level level={d.priceRisk} />
@@ -305,6 +305,8 @@ function RiskBreakdown({ why }: { why: RiskWhy }) {
 // What the ranking left out and why; each ticker a buy card avoided opens why it is at its risk levels.
 function LeftOut({ report }: { report: RunReport }) {
   const [open, setOpen] = useState<string | null>(null);
+  const { blind, nameOf } = useBlind();
+  const label = (s: string) => (blind ? nameOf(s) : s);
   return (
     <div className="mt-2 space-y-2 text-sm">
       {report.left.map((l) => (
@@ -324,11 +326,11 @@ function LeftOut({ report }: { report: RunReport }) {
                       : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
                   }`}
                 >
-                  {s}
+                  {label(s)}
                 </button>
               ) : (
                 <span key={s} className="rounded-sm border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-500">
-                  {s}
+                  {label(s)}
                 </span>
               ),
             )}
@@ -347,15 +349,37 @@ function LeftOut({ report }: { report: RunReport }) {
 // A strategy's report, in a pop-up (lib/cardRun.ts's RunReport): as it starts, its ranking and how
 // it plans to allocate the money it has; at a new ranking, its ranking against the last, the
 // trades since, and each holding's share of the fund. Its parts rise in one after another.
+// In a blind test (the Sandbox's random sets): no ticker shown, as they would name what is held;
+// each one by the name the test gives it (`nameOf`: its kind's, or the player's alias) instead.
+const Blind = createContext<{ blind: boolean; nameOf: (symbol: string) => string }>({ blind: false, nameOf: (s) => s });
+const useBlind = () => useContext(Blind);
+// (A ticker beside a name: none, when blind.)
+function Ticker({ symbol, className = "ml-1.5 text-xs font-normal text-slate-500" }: { symbol: string; className?: string }) {
+  const { blind } = useBlind();
+  return blind ? null : <span className={className}>{symbol}</span>;
+}
+
 export default function StrategyReport({
   report,
   trades,
   onClose,
+  blind = false,
+  nameOf = (s) => s,
 }: {
   report: RunReport;
   trades: ReportTrade[];
   onClose: () => void;
+  blind?: boolean;
+  nameOf?: (symbol: string) => string;
 }) {
+  return (
+    <Blind.Provider value={{ blind, nameOf }}>
+      <ReportPopup report={report} trades={trades} onClose={onClose} />
+    </Blind.Provider>
+  );
+}
+function ReportPopup({ report, trades, onClose }: { report: RunReport; trades: ReportTrade[]; onClose: () => void }) {
+  const { blind, nameOf } = useBlind();
   const [leaving, setLeaving] = useState(false);
   const ok = useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -420,9 +444,7 @@ export default function StrategyReport({
                 return (
                   <li
                     key={r.symbol}
-                    className={`flex items-center gap-3 px-3 py-2 text-sm ${r.place <= report.hold ? "bg-white" : "bg-slate-50"} ${
-                      !start && moved === null ? "row-unlocked" : ""
-                    }`}
+                    className={`flex items-center gap-3 px-3 py-2 text-sm ${r.place <= report.hold ? "bg-white" : "bg-slate-50"}`}
                   >
                     <span
                       className={`grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums ${
@@ -433,7 +455,7 @@ export default function StrategyReport({
                     </span>
                     <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">
                       {r.name}
-                      <span className="ml-1.5 text-xs font-normal text-slate-500">{r.symbol}</span>
+                      <Ticker symbol={r.symbol} />
                     </span>
                     {!start &&
                       (moved === null ? (
@@ -458,7 +480,7 @@ export default function StrategyReport({
                     </span>
                     <span className="min-w-0 flex-1 truncate font-semibold text-slate-400">
                       {d.name}
-                      <span className="ml-1.5 text-xs font-normal text-slate-400">{d.symbol}</span>
+                      <Ticker symbol={d.symbol} className="ml-1.5 text-xs font-normal text-slate-400" />
                     </span>
                     <span className="text-xs tabular-nums text-slate-400">was {d.was}</span>
                     <span className={`${TAG_SHAPE} tag-dropped`}>Out</span>
@@ -507,7 +529,7 @@ export default function StrategyReport({
                         <tr key={p.symbol}>
                           <td className="max-w-48 truncate px-2.5 py-2 text-slate-900">
                             {p.name}
-                            <span className="ml-1.5 text-xs text-slate-500">{p.symbol}</span>
+                            <Ticker symbol={p.symbol} className="ml-1.5 text-xs text-slate-500" />
                           </td>
                           <td className={CELL}>{pct(p.pct)}</td>
                           <td className={CELL}>{got ? cad(got.price) : "—"}</td>
@@ -542,7 +564,7 @@ export default function StrategyReport({
                         {t.side}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-slate-900">
-                        {t.shares.toLocaleString("en-CA")} {t.symbol}
+                        {t.shares.toLocaleString("en-CA")} {blind ? nameOf(t.symbol) : t.symbol}
                       </span>
                       <span className="text-right text-slate-600">{cad(t.cad)}</span>
                     </li>

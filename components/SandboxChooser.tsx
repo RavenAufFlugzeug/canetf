@@ -6,8 +6,8 @@ import DiamondLoader from "@/components/DiamondLoader";
 import KindMark from "@/components/KindMark";
 import SearchBox from "@/components/SearchBox";
 import { EaseHeight, useSandboxSwap } from "@/components/SandboxSwap";
-import { MOST_CHOSEN, sandboxHref, type Choices } from "@/lib/sandbox";
-import { button, EMPTY_STATE, REMOVE_BUTTON } from "@/lib/ui";
+import { MOST_CHOSEN, readLastSet, sandboxHref, type Choices, type LastSet } from "@/lib/sandbox";
+import { button, EMPTY_STATE, NOTE, REMOVE_BUTTON } from "@/lib/ui";
 import { FADE_MS } from "@/lib/motion";
 
 const compact = new Intl.NumberFormat("en-CA", { notation: "compact", maximumFractionDigits: 1 });
@@ -24,14 +24,18 @@ const OUT_MS = FADE_MS;
 // The list changes at once (a row added rises in; one taken out folds away) while the page goes
 // to the Sandbox's address with the new list (keeping the other choices), the area below fading
 // (Swap: `swaps`) as it does.
+// (`watched`: the player's watch list, to add all of at once: Add watch list. Those already chosen
+// are skipped; those that can't be traded here are left out, and any past MOST_CHOSEN, said so.)
 export default function SandboxChooser({
   choices,
   chosen,
   swaps,
+  watched = [],
 }: {
   choices: Choices;
   chosen: ChooserPreview[];
   swaps: string;
+  watched?: string[];
 }) {
   const { change } = useSandboxSwap();
   // The list as shown: the page's, with the change just made until the page has it.
@@ -93,11 +97,72 @@ export default function SandboxChooser({
       go(next);
     }, OUT_MS);
   };
+  // The last custom set tested here (read once the page is up), to go back to: its listings, start
+  // and length. Not offered while it is the set already chosen.
+  const [last, setLast] = useState<LastSet | null>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setLast(readLastSet()));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const lastIsNow =
+    !!last &&
+    last.start === choices.start &&
+    last.symbols.join(",") === rows.map((r) => r.symbol).join(",");
+  const goToLast = () =>
+    last &&
+    change(swaps, () =>
+      sandboxHref({ ...choices, symbols: last.symbols, start: last.start, ...(last.range ? { range: last.range } : {}) }),
+    );
+  // Adding the watch list: those not chosen yet, looked up, then added (as many as there is room for).
+  const toCopy = watched.filter((s) => !rows.some((r) => r.symbol === s));
+  const [copying, setCopying] = useState(false);
+  const [copyNote, setCopyNote] = useState<string | null>(null);
+  const copyWatched = async () => {
+    setCopying(true);
+    setCopyNote(null);
+    const previews = await Promise.all(toCopy.map((s) => getChooserPreview(s).catch(() => null)));
+    const usable = previews.filter((p): p is ChooserPreview => p !== null);
+    const room = Math.max(0, MOST_CHOSEN - rowsNow.current.length);
+    const adding = usable.slice(0, room);
+    const notes = [
+      usable.length < previews.length && `${previews.length - usable.length} can't be traded here`,
+      usable.length > room && `${usable.length - room} over the limit of ${MOST_CHOSEN}`,
+    ].filter(Boolean);
+    setCopyNote(notes.length ? `Left out: ${notes.join("; ")}.` : null);
+    setCopying(false);
+    if (!adding.length) return;
+    const next = [...rowsNow.current, ...adding];
+    setRows(next);
+    go(next);
+  };
   const previewKey = found && typeof found === "object" ? found.symbol : String(found);
   const added = found && typeof found === "object" && rows.some((r) => r.symbol === found.symbol);
 
   return (
     <div className="mt-3 space-y-4">
+      {/* Everything on the watch list, added at once; or the set tested last, as it was. */}
+      {(watched.length > 0 || (last && !lastIsNow)) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {last && !lastIsNow && (
+            <button type="button" onClick={goToLast} className={button("secondary", "sm")}>
+              Use last set ({last.symbols.length})
+            </button>
+          )}
+          {watched.length > 0 && (
+          <button
+            type="button"
+            onClick={copyWatched}
+            disabled={!toCopy.length || full || copying}
+            aria-busy={copying}
+            className={button("secondary", "sm")}
+          >
+            {copying && <DiamondLoader className="size-3.5" />}
+            {toCopy.length ? `Add watch list (${toCopy.length})` : "Watch list added"}
+          </button>
+          )}
+          {copyNote && <p className={`text-fade-in ${NOTE}`}>{copyNote}</p>}
+        </div>
+      )}
       {!full && (
         <div className="max-w-xl">
           <SearchBox

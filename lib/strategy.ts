@@ -975,7 +975,8 @@ export const withBack = (d: Strategy): Strategy => (isDeckBack(d.back) ? d : { .
 // first on every shelf, and the Sandbox's strategy to start with. A cautious, all-round ETF
 // strategy: any ETF; it starts with a report, then reviews its ranking every month; it buys low
 // risk (risk averse, the CSA's ratings too), steady trends with a stable dividend, and keeps the top
-// four in a custom split (the first 7/12 of the fund, the second 3/12, the third and fourth 1/12 each); it takes profit at +25% and cuts a loss at −20% (wider than a new card's, to let steady winners grow and ride out ordinary dips), each checked monthly, and
+// four in a custom split of its cake cut in 12 (4, 3, 2 and 2 pieces, and 1 left on the cake as the
+// reserve fund); it takes profit at +25% and cuts a loss at −20% (wider than a new card's, to let steady winners grow and ride out ordinary dips), each checked monthly, and
 // holds a steady dividend payer for the long term. Its id is its own (below zero, where the decks made on the page never
 // go), and so are its cards'.
 export const SAMPLE_ID = -1;
@@ -989,7 +990,7 @@ export const etfSample = (): Strategy => ({
   scope: "etfs",
   sector: "Technology",
   symbol: "",
-  palette: "green",
+  palette: "red",
   back: "classic",
   plan: { ...EMPTY_PLAN },
   rules: [],
@@ -1007,8 +1008,8 @@ export const etfSample = (): Strategy => ({
     {
       id: -105,
       kind: "buy",
-      name: "Weighted split",
-      buy: { section: "portfolio", plan: "custom", hold: 4, slices: 12, portions: [7, 3, 1, 1] },
+      name: "Custom split",
+      buy: { section: "portfolio", plan: "custom", hold: 4, slices: 12, portions: [4, 3, 2, 2] },
     },
     { id: -106, kind: "sell", name: "Take profit", sell: { section: "profit", gain: 25, every: "month" } },
     { id: -107, kind: "sell", name: "Cut loss", sell: { section: "loss", loss: -20, every: "month" } },

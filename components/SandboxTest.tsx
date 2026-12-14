@@ -57,7 +57,7 @@ import { POPUP_OUT_MS } from "@/lib/popup";
 import Popup from "@/components/Popup";
 import StrategyReport, { ReportList } from "@/components/StrategyReport";
 import { naicsCode, usesCards, type RunReport } from "@/lib/cardRun";
-import { addedBy, MONTH_DAYS, monthlyAmounts, newSeed, sandboxHref, type Choices, type Monthly } from "@/lib/sandbox";
+import { addedBy, MONTH_DAYS, monthlyAmounts, newSeed, sandboxHref, saveLastSet, type Choices, type Monthly } from "@/lib/sandbox";
 import { tradingSpan } from "@/lib/tradingTime";
 import { actionText, conditionText, loadDecks, SAMPLE_ID, type Rule, type Strategy } from "@/lib/strategy";
 import {
@@ -840,6 +840,9 @@ export default function SandboxTest({
       setRates(each((s) => dayOne[s].rates));
       setOrders({});
       setStatus("trading");
+      // (A custom set, kept to use again.)
+      if (choices.custom && choices.symbols?.length && choices.start)
+        saveLastSet({ symbols: choices.symbols, start: choices.start, range: choices.range });
       setLeaving(false);
       setTesting(true);
       // The set-up folds away above; the page glides to the test's top as it does, out of
@@ -2232,7 +2235,13 @@ export default function SandboxTest({
                 <ReportList reports={reports} onOpen={setOpenReport} />
               </div>
               {openReport !== null && reports[openReport] && (
-                <StrategyReport report={reports[openReport]} trades={reportTrades} onClose={() => setOpenReport(null)} />
+                <StrategyReport
+            report={reports[openReport]}
+            trades={reportTrades}
+            onClose={() => setOpenReport(null)}
+            blind={!choices.custom}
+            nameOf={nameOf}
+          />
               )}
             </div>
           )}
@@ -2968,7 +2977,13 @@ export default function SandboxTest({
         )}
         {recap && <RecapCard recap={recap} leaving={recapLeaving} onDone={moveOn} deck={strategy} />}
         {openReport !== null && reports[openReport] && (
-          <StrategyReport report={reports[openReport]} trades={reportTrades} onClose={() => setOpenReport(null)} />
+          <StrategyReport
+            report={reports[openReport]}
+            trades={reportTrades}
+            onClose={() => setOpenReport(null)}
+            blind={!choices.custom}
+            nameOf={nameOf}
+          />
         )}
         {finishing && (
           <FinishCard days={days} start={putIn} end={value} leaving={finishLeaving} onDone={finish} />

@@ -434,7 +434,7 @@ export function decideCards(deck: Strategy, market: RunMarket, start: RunState) 
       cash += amount;
     }
     orders.push({ symbol: p.symbol, side, shares: n, why });
-    say(`${side === "Bought" ? "Bought" : "Sold"} ${n.toLocaleString("en-CA")} ${n === 1 ? "share" : "shares"} of ${p.symbol}`, why);
+    say(`${side === "Bought" ? "Bought" : "Sold"} ${n.toLocaleString("en-CA")} ${n === 1 ? "share" : "shares"} of ${p.name}`, why);
     return amount;
   }
 
@@ -507,13 +507,13 @@ export function decideCards(deck: Strategy, market: RunMarket, start: RunState) 
       const why = (p: RunPick, place: number | null): Why => ({
         card: cardName(freq),
         does: "Reallocates the fund by the new ranking",
-        pick: p.symbol,
+        pick: p.name,
         check: null,
         match: "all",
         conditions: [
           place
-            ? { text: `${p.symbol} is ${placeText(place)} of the new ranking`, now: null, met: true }
-            : { text: `${p.symbol} is no longer in the top ${holdN} of the ranking`, now: null, met: true },
+            ? { text: `${p.name} is ${placeText(place)} of the new ranking`, now: null, met: true }
+            : { text: `${p.name} is no longer in the top ${holdN} of the ranking`, now: null, met: true },
         ],
       });
       for (const [symbol, h] of Object.entries(held)) {
@@ -538,7 +538,7 @@ export function decideCards(deck: Strategy, market: RunMarket, start: RunState) 
       const why: Why = {
         card: cardName(card),
         does: section === "loss" ? "Cut loss" : "Cut profit",
-        pick: symbol,
+        pick: p.name,
         check: null,
         match: "all",
         conditions: [
@@ -564,10 +564,10 @@ export function decideCards(deck: Strategy, market: RunMarket, start: RunState) 
       const why = (p: RunPick, place: number): Why => ({
         card: cardName(card),
         does: `Buys the top ${holdN} of its ranking, ${planText}`,
-        pick: p.symbol,
+        pick: p.name,
         check: null,
         match: "all",
-        conditions: [{ text: `${p.symbol} is ${placeText(place)} of the ranking`, now: null, met: true }],
+        conditions: [{ text: `${p.name} is ${placeText(place)} of the ranking`, now: null, met: true }],
       });
       const spent = allocate(top, state.fresh, false, why);
       state.fresh = Math.max(0, state.fresh - spent);
