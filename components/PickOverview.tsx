@@ -31,7 +31,7 @@ export default function PickOverview({ cards, starts }: { cards: PickCard[]; sta
     <div>
       <SetComposition cards={cards} />
 
-      <div className="mt-3 rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="mt-3 rounded-xl border border-line bg-surface shadow-sm">
         <div className="flex items-center gap-3 px-4 py-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             {/* A peek at the group: the first few icons, fanned. */}
@@ -39,7 +39,7 @@ export default function PickOverview({ cards, starts }: { cards: PickCard[]; sta
               {cards.slice(0, 5).map((c) => (
                 <span
                   key={c.symbol}
-                  className="grid size-6 place-items-center rounded-full ring-2 ring-white"
+                  className="grid size-6 place-items-center rounded-full ring-2 ring-surface"
                   style={{ background: c.color, color: c.mark }}
                 >
                   <KindMark kind={c.kind} className="size-3.5" />
@@ -47,7 +47,7 @@ export default function PickOverview({ cards, starts }: { cards: PickCard[]; sta
               ))}
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-semibold text-slate-900">Testing group</span>
+              <span className="block text-sm font-semibold text-ink">Testing group</span>
             </span>
           </div>
           <FoldButton
@@ -65,7 +65,7 @@ export default function PickOverview({ cards, starts }: { cards: PickCard[]; sta
           inert={!open}
         >
           <div>
-            <div className="border-t border-slate-100 px-2 pb-2">
+            <div className="border-t border-line-faint px-2 pb-2">
               <table className="w-full table-fixed text-sm tabular-nums">
                 <colgroup>
                   <col />
@@ -73,7 +73,7 @@ export default function PickOverview({ cards, starts }: { cards: PickCard[]; sta
                   <col className="w-24" />
                   <col className="w-20" />
                 </colgroup>
-                <thead className="text-[11px] text-slate-500">
+                <thead className="text-[11px] text-ink-subtle">
                   <tr>
                     <th className="px-2 py-2 text-left font-medium">Listing</th>
                     <th className="hidden px-2 py-2 text-left font-medium sm:table-cell">Sector</th>
@@ -100,7 +100,7 @@ export default function PickOverview({ cards, starts }: { cards: PickCard[]; sta
                             toggle();
                           }}
                           aria-expanded={on}
-                          className="result-row group kind-hover cursor-pointer border-t border-slate-100 outline-none focus-visible:bg-slate-50"
+                          className="result-row group kind-hover cursor-pointer border-t border-line-faint outline-none focus-visible:bg-surface-sunken"
                           style={{ "--accent": c.color } as React.CSSProperties}
                         >
                           <td className="px-2 py-2">
@@ -113,8 +113,8 @@ export default function PickOverview({ cards, starts }: { cards: PickCard[]; sta
                                 strokeWidth="1.6"
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
-                                className={`size-3 shrink-0 text-slate-400 transition duration-300 ease-out group-hover:text-slate-900 ${
-                                  on ? "rotate-90 text-slate-900" : "motion-safe:group-hover:translate-x-0.5"
+                                className={`size-3 shrink-0 text-ink-faint transition duration-300 ease-out group-hover:text-ink ${
+                                  on ? "rotate-90 text-ink" : "motion-safe:group-hover:translate-x-0.5"
                                 }`}
                               >
                                 <path d="M4.5 2.5 8 6 4.5 9.5" />
@@ -139,21 +139,21 @@ export default function PickOverview({ cards, starts }: { cards: PickCard[]; sta
                                   symbol={c.symbol}
                                   name={c.name}
                                   editable={false}
-                                  className="block truncate text-sm font-semibold text-slate-900"
+                                  className="block truncate text-sm font-semibold text-ink"
                                 />
                                 {c.note && (
-                                  <span className="block truncate text-[11px] text-slate-500">{c.note}</span>
+                                  <span className="block truncate text-[11px] text-ink-subtle">{c.note}</span>
                                 )}
                               </span>
                             </span>
                           </td>
-                          <td className="hidden truncate px-2 py-2 text-xs text-slate-600 sm:table-cell">
+                          <td className="hidden truncate px-2 py-2 text-xs text-ink-muted sm:table-cell">
                             {c.sector ?? (c.kind === "ETF" ? "A fund" : "—")}
                           </td>
-                          <td className="whitespace-nowrap px-2 py-2 text-right text-slate-700">
+                          <td className="whitespace-nowrap px-2 py-2 text-right text-ink-body">
                             {c.size ? `$${compact.format(c.size)}` : "—"}
                           </td>
-                          <td className="px-2 py-2 text-right text-xs font-semibold text-slate-700">
+                          <td className="px-2 py-2 text-right text-xs font-semibold text-ink-body">
                             {c.currency ?? "—"}
                           </td>
                         </tr>
@@ -202,10 +202,10 @@ function TestingRow({ card, from }: { card: PickCard; from: string }) {
   }, [card.symbol, from]);
 
   return (
-    <div className="text-fade-in border-t border-slate-100 bg-slate-50/60 px-3 pb-4 pt-3">
-      <p className="text-xs text-slate-500">{card.line}</p>
+    <div className="text-fade-in border-t border-line-faint bg-surface-sunken/60 px-3 pb-4 pt-3">
+      <p className="text-xs text-ink-subtle">{card.line}</p>
       {card.about && (
-        <p className="mt-1.5 line-clamp-4 text-xs leading-relaxed text-slate-700" title={card.about}>
+        <p className="mt-1.5 line-clamp-4 text-xs leading-relaxed text-ink-body" title={card.about}>
           {card.about}
         </p>
       )}
@@ -214,13 +214,13 @@ function TestingRow({ card, from }: { card: PickCard; from: string }) {
           <FigureRows figures={card.figures} />
         </div>
       ) : (
-        card.note && <p className="mt-2 text-xs font-medium text-slate-700">{card.note}</p>
+        card.note && <p className="mt-2 text-xs font-medium text-ink-body">{card.note}</p>
       )}
       <p className={`mt-4 ${LABEL}`}>
         Its price before the test
       </p>
       {history === "loading" ? (
-        <p className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+        <p className="mt-2 flex items-center gap-2 text-xs text-ink-subtle">
           <DiamondLoader className="size-3" />
           Loading its prices…
         </p>
@@ -235,7 +235,7 @@ function TestingRow({ card, from }: { card: PickCard; from: string }) {
           yearStarts={history.yearStarts.filter((y) => y < history.closes.length)}
         />
       ) : (
-        <p className="mt-2 text-xs text-slate-500">No prices on record for it before the test.</p>
+        <p className="mt-2 text-xs text-ink-subtle">No prices on record for it before the test.</p>
       )}
     </div>
   );

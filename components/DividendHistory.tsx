@@ -55,7 +55,7 @@ export default function DividendHistory({ symbol, currency }: { symbol: string; 
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group/hist ml-2 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white py-0.5 pr-2.5 pl-1.5 align-middle text-[11px] font-medium text-slate-600 shadow-sm transition duration-200 ease-out hover:border-slate-900 hover:bg-slate-900 hover:text-white hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 active:scale-95"
+        className="group/hist ml-2 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 pr-2.5 pl-1.5 align-middle text-[11px] font-medium text-ink-muted shadow-sm transition duration-200 ease-out hover:border-ink hover:bg-inverse hover:text-on-inverse hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-heavy active:scale-95"
       >
         <HistoryMark className="size-4" />
         History
@@ -186,9 +186,9 @@ function HistoryCard({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Dividend history</p>
-            <p className="text-lg font-semibold text-slate-900">{symbol}</p>
-            <p className="text-sm text-slate-500">
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Dividend history</p>
+            <p className="text-lg font-semibold text-ink">{symbol}</p>
+            <p className="text-sm text-ink-subtle">
               Cash dividends per share by calendar year, by ex-dividend date{currency ? ` (${currency})` : ""}.
             </p>
           </div>
@@ -197,7 +197,7 @@ function HistoryCard({
             type="button"
             onClick={close}
             aria-label="Close"
-            className="group grid size-8 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
+            className="group grid size-8 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink-muted transition hover:border-line-strong hover:bg-surface-muted hover:text-ink active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-heavy"
           >
             <svg
               aria-hidden
@@ -214,12 +214,12 @@ function HistoryCard({
         </div>
 
         {data === "loading" ? (
-          <p className="mt-6 flex items-center gap-2 text-sm text-slate-500">
+          <p className="mt-6 flex items-center gap-2 text-sm text-ink-subtle">
             <DiamondLoader className="size-3.5" />
             Loading dividends…
           </p>
         ) : !years.length ? (
-          <p className="mt-6 text-sm text-slate-600">No cash dividends are on record for {symbol}.</p>
+          <p className="mt-6 text-sm text-ink-muted">No cash dividends are on record for {symbol}.</p>
         ) : (
           <div className="text-fade-in">
             <svg
@@ -237,16 +237,16 @@ function HistoryCard({
                 e.preventDefault();
                 setPicked(Math.min(Math.max(at + move, 0), years.length - 1));
               }}
-              className="mt-4 w-full cursor-crosshair touch-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+              className="mt-4 w-full cursor-crosshair touch-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
             >
               {[0, 0.5, 1].map((f) => (
                 <g key={f}>
-                  <line x1={L} x2={W - R} y1={yOf(top * f)} y2={yOf(top * f)} stroke={f ? "#e2e8f0" : "#94a3b8"} />
+                  <line x1={L} x2={W - R} y1={yOf(top * f)} y2={yOf(top * f)} stroke={f ? "var(--theme-line)" : "var(--theme-ink-faint)"} />
                   <text
                     x={L - 6}
                     y={yOf(top * f) + 3.5}
                     textAnchor="end"
-                    className="fill-slate-500 text-[10px] tabular-nums"
+                    className="fill-ink-subtle text-[10px] tabular-nums"
                   >
                     {(top * f).toFixed(top < 1 ? 2 : 1)}
                   </text>
@@ -259,7 +259,7 @@ function HistoryCard({
                 width={slot}
                 height={IH + 18}
                 rx={6}
-                fill="#f1f5f9"
+                fill="var(--theme-surface-muted)"
                 style={{ transform: `translateX(${L + at * slot}px)`, transition: still ? "none" : `transform ${GLIDE}` }}
               />
               {years.map((y, i) => {
@@ -273,7 +273,7 @@ function HistoryCard({
                       y={T + IH - h}
                       height={h}
                       rx={Math.min(3, (slot - gap) / 2)}
-                      fill={on ? "#0f172a" : y.partial ? "#cbd5e1" : "#64748b"}
+                      fill={on ? "var(--theme-ink)" : y.partial ? "var(--theme-line-strong)" : "var(--theme-ink-subtle)"}
                       style={{
                         transformBox: "fill-box",
                         transformOrigin: "bottom",
@@ -286,7 +286,7 @@ function HistoryCard({
                         x={L + i * slot + slot / 2}
                         y={H - 6}
                         textAnchor="middle"
-                        className={`text-[10px] tabular-nums transition-colors duration-200 ${on ? "fill-slate-900 font-semibold" : "fill-slate-500"}`}
+                        className={`text-[10px] tabular-nums transition-colors duration-200 ${on ? "fill-ink font-semibold" : "fill-ink-subtle"}`}
                       >
                         {y.partial ? `${y.year}*` : y.year}
                       </text>
@@ -304,18 +304,18 @@ function HistoryCard({
                 <text
                   key={shown.year}
                   textAnchor="middle"
-                  className="swap-in fill-slate-900 text-[11px] font-semibold tabular-nums"
-                  style={{ stroke: "#ffffff", strokeWidth: 3, paintOrder: "stroke" }}
+                  className="swap-in fill-ink text-[11px] font-semibold tabular-nums"
+                  style={{ stroke: "var(--theme-surface)", strokeWidth: 3, paintOrder: "stroke" }}
                 >
                   {shown.total.toFixed(shown.total < 1 ? 4 : 2)}
                 </text>
               </g>
             </svg>
-            <p className="mt-1 text-[11px] text-slate-500">* {years.at(-1)!.year} so far.</p>
+            <p className="mt-1 text-[11px] text-ink-subtle">* {years.at(-1)!.year} so far.</p>
 
             {/* The year shown: its figures (the labels cross-fading, the numbers counting to
                 the new year's), then its payments, rising in one after another. */}
-            <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+            <div className="mt-3 rounded-lg border border-line bg-surface-sunken px-4 py-3">
               <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
                 <Figure label={<Swap id={at}>{shown.partial ? `${shown.year} so far` : shown.year}</Swap>}>
                   <Tween value={shown.total} format={(x) => amountText(x, currency)} />
@@ -331,7 +331,7 @@ function HistoryCard({
                     "—"
                   ) : (
                     <span
-                      className={`transition-colors duration-300 ${change > 0 ? "text-green-700" : change < 0 ? "text-red-600" : ""}`}
+                      className={`transition-colors duration-300 ${change > 0 ? "text-positive" : change < 0 ? "text-negative" : ""}`}
                     >
                       <Tween
                         value={change * 100}
@@ -344,15 +344,15 @@ function HistoryCard({
               {shown.payments.length > 0 && (
                 <ul
                   key={shown.year}
-                  className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-200 pt-3 text-xs tabular-nums"
+                  className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3 text-xs tabular-nums"
                 >
                   {shown.payments.map((p, i) => (
                     <li
                       key={p.date}
-                      className="chip-in rounded-full bg-white px-2 py-0.5 text-slate-600 ring-1 ring-slate-200 transition-colors duration-200 hover:bg-amber-50 hover:ring-amber-300"
+                      className="chip-in rounded-full bg-surface px-2 py-0.5 text-ink-muted ring-1 ring-line transition-colors duration-200 hover:bg-caution-tint hover:ring-caution-edge-strong"
                       style={{ animationDelay: `${Math.min(i, 14) * 30}ms` }}
                     >
-                      {dayOf(p.date)} · <span className="font-semibold text-slate-900">{amountText(p.amount, null)}</span>
+                      {dayOf(p.date)} · <span className="font-semibold text-ink">{amountText(p.amount, null)}</span>
                     </li>
                   ))}
                 </ul>
@@ -369,8 +369,8 @@ function HistoryCard({
 function Figure({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="font-semibold tabular-nums text-slate-900">{children}</dd>
+      <dt className="text-xs text-ink-subtle">{label}</dt>
+      <dd className="font-semibold tabular-nums text-ink">{children}</dd>
     </div>
   );
 }

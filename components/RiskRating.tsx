@@ -33,7 +33,7 @@ export function RiskChip({ symbol, risk }: { symbol: string; risk: Risk }) {
     <Link
       href={`/search?symbol=${encodeURIComponent(symbol)}#risk`}
       title="Risk rating based on the volatility of monthly returns. Select for details."
-      className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition duration-200 ease-out hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
+      className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-body transition duration-200 ease-out hover:border-line-strong hover:bg-surface-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-heavy"
     >
       <Scale level={risk.level} small className="h-1.5 w-12" />
       {rated ? `Risk: ${RISK_LEVELS[risk.level!].name}` : "Risk: not rated"}
@@ -48,18 +48,18 @@ export default function RiskRating({ risk, symbol, delay = 520 }: { risk: Risk; 
   const rated = risk.level !== null && risk.stdDev !== null;
 
   return (
-    <div id="risk" className="mt-8 scroll-mt-6 border-t border-slate-200 pt-6">
-      <h3 className="rise-in text-lg font-semibold text-slate-900" style={{ animationDelay: `${delay}ms` }}>
+    <div id="risk" className="mt-8 scroll-mt-6 border-t border-line pt-6">
+      <h3 className="rise-in text-lg font-semibold text-ink" style={{ animationDelay: `${delay}ms` }}>
         Risk rating
       </h3>
 
       <div className="rise-in mt-4" style={{ animationDelay: `${delay + 40}ms` }}>
         <div className="flex items-baseline justify-between gap-4">
-          <p className="text-base font-semibold text-slate-900">{rated ? RISK_LEVELS[risk.level!].name : "Not rated"}</p>
+          <p className="text-base font-semibold text-ink">{rated ? RISK_LEVELS[risk.level!].name : "Not rated"}</p>
           {rated && (
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-ink-muted">
               Annualized volatility{" "}
-              <span className="font-semibold tabular-nums text-slate-900">{risk.stdDev!.toFixed(1)}%</span>
+              <span className="font-semibold tabular-nums text-ink">{risk.stdDev!.toFixed(1)}%</span>
             </p>
           )}
         </div>
@@ -67,7 +67,7 @@ export default function RiskRating({ risk, symbol, delay = 520 }: { risk: Risk; 
         {/* How it is worked out is left to the Methodology; only what qualifies this fund's
             rating is said here: a history shorter than the method's, or too short to rate. */}
         {(!rated || risk.months < RISK_YEARS * 12) && (
-          <p className="mt-3 text-sm leading-relaxed text-slate-600">
+          <p className="mt-3 text-sm leading-relaxed text-ink-muted">
             {rated
               ? `Based on ${spanOf(risk.months)} of history rather than ${RISK_YEARS} years; treat as an estimate.`
               : `A rating requires at least ${MIN_MONTHS} months of returns; ${risk.months} ${

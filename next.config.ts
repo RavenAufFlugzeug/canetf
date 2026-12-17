@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Let other devices use the dev server: this computer's Wi-Fi address,
+  // and Cloudflare tunnel links (see docs/OPEN_ON_OTHER_DEVICES.md).
+  allowedDevOrigins: ["192.168.2.24", "*.trycloudflare.com"],
   experimental: {
     // Page-to-page transitions (app/template.tsx).
     viewTransition: true,

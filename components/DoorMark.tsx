@@ -14,7 +14,7 @@ export default function DoorMark({ className = "" }: { className?: string }) {
       {/* The door, and its knob. */}
       <g className="door-mark-panel">
         <path d="M27 15h46v83H27Z" />
-        <path d="M63 50 68 56 63 62 58 56Z" fill="white" />
+        <path d="M63 50 68 56 63 62 58 56Z" fill="var(--mark-paper, var(--theme-surface))" />
       </g>
     </svg>
   );

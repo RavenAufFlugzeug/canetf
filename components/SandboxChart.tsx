@@ -8,6 +8,7 @@ import SlideTabs from "@/components/SlideTabs";
 import { blend, easeOut, linePath, MORPH_MS, resample, type Shape } from "@/lib/chartMorph";
 import { testDayName } from "@/lib/tradingTime";
 import { dateOf, dateText, useSandboxOpen, type PickDates } from "@/components/SandboxOpen";
+import { DOWN, UP } from "@/lib/chartColors";
 
 // The Sandbox test's price chart: the pick's history before the test (`history`, in grey)
 // and every day of the test so far (`prices`, Day 1 to today), drawn like the Search
@@ -41,11 +42,9 @@ type Tab = Range | "1D";
 // asked for.
 type Example = { minute: number; price: number }[] | null | "loading" | undefined;
 
-const UP = "#15803d"; // green-700, as on the Search page's chart
-const DOWN = "#dc2626"; // red-600
-const PAST = "#94a3b8"; // slate-400: the days before the test
-const GRID = "#e2e8f0";
-const INK = "#64748b";
+const PAST = "var(--theme-ink-faint)"; // slate-400: the days before the test
+const GRID = "var(--theme-line)";
+const INK = "var(--theme-ink-subtle)";
 const HEIGHT = 220;
 const MARGIN = { top: 40, right: 64, bottom: 28, left: 8 }; // the tooltip sits in the top margin
 const TIP_PAD = 26; // the tooltip's horizontal padding (px-3) and border, around its text
@@ -540,7 +539,7 @@ export default function SandboxChart({
               {/* Where the test starts, when the days before it are in view. */}
               {startX > MARGIN.left + 0.5 && (
                 <g>
-                  <line x1={startX} x2={startX} y1={MARGIN.top - 14} y2={bottom} stroke="#cbd5e1" />
+                  <line x1={startX} x2={startX} y1={MARGIN.top - 14} y2={bottom} stroke="var(--theme-line-strong)" />
                   {/* Its label above the plot, where the line never goes. */}
                   <text
                     x={startX + (markerRight ? -4 : 4)}
@@ -607,7 +606,7 @@ export default function SandboxChart({
                       className="trade-mark"
                       d={buy ? `M${cx} ${cy + 6}l5 8h-10Z` : `M${cx} ${cy - 6}l5 -8h-10Z`}
                       fill={buy ? UP : DOWN}
-                      stroke="#fff"
+                      stroke="var(--theme-surface)"
                       strokeWidth={1.5}
                       strokeLinejoin="round"
                     >
@@ -623,7 +622,7 @@ export default function SandboxChart({
                   cy={sy(priceAt(span.hi))}
                   r={4}
                   fill={color}
-                  stroke="#fff"
+                  stroke="var(--theme-surface)"
                   strokeWidth={2}
                 />
               )}
@@ -637,13 +636,13 @@ export default function SandboxChart({
                     x2={0}
                     y1={MARGIN.top}
                     y2={bottom}
-                    stroke="#94a3b8"
+                    stroke="var(--theme-ink-faint)"
                     className="chart-follow"
                     style={{ transform: `translateX(${sx(at)}px)` }}
                   />
                   <circle
                     r={5}
-                    stroke="#fff"
+                    stroke="var(--theme-surface)"
                     strokeWidth={2}
                     className="chart-follow"
                     style={{ transform: `translate(${sx(at)}px, ${sy(slice[at])}px)`, fill: tone(at) }}
@@ -657,11 +656,11 @@ export default function SandboxChart({
               <div
                 aria-live="polite"
                 aria-hidden={!visible}
-                className="chart-tip pointer-events-none absolute top-0 overflow-hidden whitespace-nowrap rounded-lg border bg-white px-3 py-1.5 text-sm shadow"
+                className="chart-tip pointer-events-none absolute top-0 overflow-hidden whitespace-nowrap rounded-lg border bg-surface px-3 py-1.5 text-sm shadow"
                 style={{ left: tipLeft, opacity: visible ? 1 : 0, transform: "translateX(-50%)" }}
               >
-                <span className="font-semibold tabular-nums text-slate-900">{tipPrice}</span>{" "}
-                <span className="text-slate-500">{tipDay}</span>
+                <span className="font-semibold tabular-nums text-ink">{tipPrice}</span>{" "}
+                <span className="text-ink-subtle">{tipDay}</span>
               </div>
             )}
           </>
@@ -696,18 +695,18 @@ function ExampleDay({ day, width }: { day: Example; width: number }) {
   const caption = (
     <div className="chart-fade mb-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
       <div>
-        <p className="text-sm font-semibold text-slate-900">Example: 1-day fluctuation of ??? on ???</p>
-        <p className="text-xs text-slate-500">
+        <p className="text-sm font-semibold text-ink">Example: 1-day fluctuation of ??? on ???</p>
+        <p className="text-xs text-ink-subtle">
           A real trading day from its recent history, its date hidden, every 5 minutes. It isn&apos;t one of
           your test&apos;s days.
         </p>
       </div>
       {opened !== undefined && closed !== undefined && (
-        <p className="text-sm tabular-nums text-slate-600">
-          Opened <span className="font-semibold text-slate-900">{money.format(opened)}</span>
-          <span className="text-slate-400"> → </span>
-          closed <span className="font-semibold text-slate-900">{money.format(closed)}</span>{" "}
-          <span className={`font-semibold ${closed >= opened ? "text-green-700" : "text-red-600"}`}>
+        <p className="text-sm tabular-nums text-ink-muted">
+          Opened <span className="font-semibold text-ink">{money.format(opened)}</span>
+          <span className="text-ink-faint"> → </span>
+          closed <span className="font-semibold text-ink">{money.format(closed)}</span>{" "}
+          <span className={`font-semibold ${closed >= opened ? "text-positive" : "text-negative"}`}>
             {changeText(closed / opened - 1)}
           </span>
         </p>
@@ -719,7 +718,7 @@ function ExampleDay({ day, width }: { day: Example; width: number }) {
     return (
       <div>
         {caption}
-        <div className="grid place-items-center text-sm text-slate-500" style={{ height: HEIGHT }}>
+        <div className="grid place-items-center text-sm text-ink-subtle" style={{ height: HEIGHT }}>
           {day === null ? (
             "There's no example day on record for ???."
           ) : (
@@ -819,7 +818,7 @@ function ExampleDay({ day, width }: { day: Example; width: number }) {
             x2={MARGIN.left + plotW}
             y1={y(open)}
             y2={y(open)}
-            stroke="#94a3b8"
+            stroke="var(--theme-ink-faint)"
             strokeDasharray="3 3"
           />
           <text x={MARGIN.left + 4} y={y(open) - 5} fontSize={11} fill={INK}>
@@ -845,14 +844,14 @@ function ExampleDay({ day, width }: { day: Example; width: number }) {
                 x2={0}
                 y1={MARGIN.top}
                 y2={bottom}
-                stroke="#94a3b8"
+                stroke="var(--theme-ink-faint)"
                 className="chart-follow"
                 style={{ transform: `translateX(${x(point.minute)}px)` }}
               />
               <circle
                 r={5}
                 fill={color}
-                stroke="#fff"
+                stroke="var(--theme-surface)"
                 strokeWidth={2}
                 className="chart-follow"
                 style={{ transform: `translate(${x(point.minute)}px, ${y(point.price)}px)` }}
@@ -864,11 +863,11 @@ function ExampleDay({ day, width }: { day: Example; width: number }) {
           // The price and time, gliding along above the crosshair.
           <div
             aria-hidden={!shown}
-            className="chart-tip pointer-events-none absolute top-0 whitespace-nowrap rounded-lg border bg-white px-3 py-1.5 text-sm shadow"
+            className="chart-tip pointer-events-none absolute top-0 whitespace-nowrap rounded-lg border bg-surface px-3 py-1.5 text-sm shadow"
             style={{ left: tipLeft, opacity: shown ? 1 : 0, transform: "translateX(-50%)" }}
           >
-            <span className="font-semibold tabular-nums text-slate-900">{money.format(point.price)}</span>{" "}
-            <span className="text-slate-500">{clock(point.minute)}</span>
+            <span className="font-semibold tabular-nums text-ink">{money.format(point.price)}</span>{" "}
+            <span className="text-ink-subtle">{clock(point.minute)}</span>
           </div>
         )}
       </div>

@@ -20,11 +20,11 @@ export default function Prompt({
 }) {
   return (
     <div
-      className="rise-in group group/prompt mt-2 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 transition duration-300 ease-out hover:border-slate-300 hover:bg-white hover:shadow-sm"
+      className="rise-in group group/prompt mt-2 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-line bg-surface-sunken px-4 py-3 transition duration-300 ease-out hover:border-line-strong hover:bg-surface hover:shadow-sm"
       style={{ animationDelay: "120ms" }}
     >
       {icon}
-      <p className="min-w-0 flex-1 text-sm text-slate-600">{text}</p>
+      <p className="min-w-0 flex-1 text-sm text-ink-muted">{text}</p>
       <Link
         href={href}
         className={`group/button shrink-0 ${button("primary")}`}

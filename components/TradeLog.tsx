@@ -55,7 +55,7 @@ const entriesText = (list: LoggedTrade[]) => {
   return traded || !paid ? `${tradesText(traded)}${dividends ? ` · ${dividends}` : ""}` : dividends;
 };
 // Money in green, money out red.
-const tone = (x: number) => (x > 0 ? "text-green-700" : x < 0 ? "text-red-600" : "text-slate-900");
+const tone = (x: number) => (x > 0 ? "text-positive" : x < 0 ? "text-negative" : "text-ink");
 const netText = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${money.format(Math.abs(x))}`;
 
 // What a run of trades came to: bought, sold, the dividends received, and the cash it made or
@@ -75,9 +75,9 @@ function Badge({ look, className }: { look?: PickLook; className: string }) {
     <span
       className={`kind-badge grid shrink-0 place-items-center rounded-full ${className}`}
       style={{
-        background: look?.color ?? "#e2e8f0",
-        color: look?.ink ?? "#0f172a",
-        ["--badge" as string]: look?.color ?? "#94a3b8",
+        background: look?.color ?? "var(--theme-line)",
+        color: look?.ink ?? "var(--theme-ink)",
+        ["--badge" as string]: look?.color ?? "var(--theme-ink-faint)",
       }}
     >
       <KindMark kind={look?.kind ?? "Company"} className="size-[70%]" />
@@ -139,13 +139,13 @@ export default function TradeLog({
   const what = `${pick === "all" ? "All holdings" : nameOf(pick)} · ${day === "all" ? "every day" : `Day ${day}`}`;
 
   return (
-    <section aria-label="Trade record" className="rounded-xl border border-slate-200 bg-white shadow-sm">
+    <section aria-label="Trade record" className="rounded-xl border border-line bg-surface shadow-sm">
       {/* The summary: what is shown, and what it came to. */}
       <div
-        className={`flex flex-wrap items-center justify-between gap-3 border-b px-4 pb-3 pt-4 transition-colors duration-500 ${open ? "border-slate-100" : "border-transparent"}`}
+        className={`flex flex-wrap items-center justify-between gap-3 border-b px-4 pb-3 pt-4 transition-colors duration-500 ${open ? "border-line-faint" : "border-transparent"}`}
       >
         <div className="min-w-0">
-          <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <p className="flex items-center gap-2 text-sm font-semibold text-ink">
             <svg
               aria-hidden
               viewBox="0 0 20 20"
@@ -160,28 +160,28 @@ export default function TradeLog({
             </svg>
             Trade record
           </p>
-          <p key={what} className="text-fade-in mt-0.5 truncate text-xs text-slate-500">
+          <p key={what} className="text-fade-in mt-0.5 truncate text-xs text-ink-subtle">
             {what} · {entriesText(shown)}
           </p>
         </div>
         <div className="flex items-center gap-4">
           <dl className="flex gap-4 text-right text-xs tabular-nums">
             <div>
-              <dt className="text-slate-500">Bought</dt>
-              <dd className="font-semibold text-slate-900">{money.format(sum.bought)}</dd>
+              <dt className="text-ink-subtle">Bought</dt>
+              <dd className="font-semibold text-ink">{money.format(sum.bought)}</dd>
             </div>
             <div>
-              <dt className="text-slate-500">Sold</dt>
-              <dd className="font-semibold text-slate-900">{money.format(sum.sold)}</dd>
+              <dt className="text-ink-subtle">Sold</dt>
+              <dd className="font-semibold text-ink">{money.format(sum.sold)}</dd>
             </div>
             {sum.dividends > 0 && (
               <div>
-                <dt className="text-slate-500">Dividends</dt>
-                <dd className="font-semibold text-green-700">{money.format(sum.dividends)}</dd>
+                <dt className="text-ink-subtle">Dividends</dt>
+                <dd className="font-semibold text-positive">{money.format(sum.dividends)}</dd>
               </div>
             )}
             <div>
-              <dt className="text-slate-500" title="In CAD, each trade at its day's rate">Cash moved (CAD)</dt>
+              <dt className="text-ink-subtle" title="In CAD, each trade at its day's rate">Cash moved (CAD)</dt>
               <dd className={`font-semibold ${tone(sum.net)}`}>{netText(sum.net)}</dd>
             </div>
           </dl>
@@ -279,7 +279,7 @@ function RoundArrow({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className={`group grid size-7 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-slate-700 transition duration-200 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 active:scale-90 disabled:pointer-events-none disabled:opacity-35 ${FOCUS_RING}`}
+      className={`group grid size-7 shrink-0 place-items-center rounded-lg border border-line bg-surface text-ink-body transition duration-200 hover:border-line-strong hover:bg-surface-sunken hover:text-ink active:scale-90 disabled:pointer-events-none disabled:opacity-35 ${FOCUS_RING}`}
     >
       <svg
         aria-hidden
@@ -376,7 +376,7 @@ function Strip({
       <span
         ref={pill}
         aria-hidden
-        className="pointer-events-none absolute left-0 top-0 rounded-md bg-white opacity-0 shadow-sm transition-[transform,width,height] duration-[380ms] ease-[cubic-bezier(0.3,1.3,0.5,1)]"
+        className="pointer-events-none absolute left-0 top-0 rounded-md bg-surface opacity-0 shadow-sm transition-[transform,width,height] duration-[380ms] ease-[cubic-bezier(0.3,1.3,0.5,1)]"
       />
       {items.map((item) => {
         const on = item.value === chosen;
@@ -389,13 +389,13 @@ function Strip({
             onClick={() => onChoose(item.value)}
             className={`kind-hover relative z-10 inline-flex max-w-64 shrink-0 items-center gap-1.5 rounded-md py-1 pr-2.5 text-xs font-semibold transition-colors duration-200 ${FOCUS_RING} ${
               item.badge ? "pl-1" : "pl-2.5"
-            } ${on ? "text-slate-900" : "text-slate-500 hover:text-slate-700"}`}
+            } ${on ? "text-ink" : "text-ink-subtle hover:text-ink-body"}`}
           >
             {item.badge && <Badge look={item.badge} className="size-5" />}
             <span className="truncate">{item.label}</span>
             <span
               className={`rounded-sm px-1.5 text-[10px] tabular-nums transition-colors duration-300 ${
-                on ? "bg-slate-100 text-slate-500" : "bg-slate-200/70 text-slate-400"
+                on ? "bg-surface-muted text-ink-subtle" : "bg-surface-strong/70 text-ink-faint"
               }`}
             >
               {item.count}
@@ -407,7 +407,7 @@ function Strip({
   );
 
   // The grey track, outside the scroller so that its fading ends leave the track whole.
-  const track = <div className="flex min-w-0 flex-1 rounded-lg bg-slate-100 py-0.5">{row}</div>;
+  const track = <div className="flex min-w-0 flex-1 rounded-lg bg-surface-muted py-0.5">{row}</div>;
 
   if (!scrolls) return track;
   return (
@@ -457,7 +457,7 @@ function Board({
         const { net } = totals(rows.map(({ t }) => t));
         return (
           <div key={d}>
-            <div className={`sticky top-0 z-10 flex items-center justify-between bg-white/90 px-2 pb-1 pt-2 ${LABEL} backdrop-blur`}>
+            <div className={`sticky top-0 z-10 flex items-center justify-between bg-surface/90 px-2 pb-1 pt-2 ${LABEL} backdrop-blur`}>
               <span>Day {d}</span>
               <span className="normal-case tracking-normal tabular-nums">
                 {entriesText(rows.map(({ t }) => t))} · <span className={tone(net)}>{netText(net)}</span>
@@ -471,7 +471,7 @@ function Board({
                 return (
                   <li
                     key={i}
-                    className={`kind-hover group flex items-center gap-3 rounded-lg px-2 py-2 transition duration-200 ease-out hover:translate-x-0.5 hover:bg-slate-50 ${
+                    className={`kind-hover group flex items-center gap-3 rounded-lg px-2 py-2 transition duration-200 ease-out hover:translate-x-0.5 hover:bg-surface-sunken ${
                       fresh ? "trade-row" : "rise-in"
                     }`}
                     style={fresh ? undefined : { animationDelay: `${Math.min(n++, 10) * 35}ms` }}
@@ -481,17 +481,17 @@ function Board({
                       className="size-8 shadow-sm"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-slate-900">
+                      <span className="block truncate text-sm font-semibold text-ink">
                         {nameOf(t.symbol)}
                       </span>
-                      <span className="flex items-center gap-1.5 text-xs tabular-nums text-slate-500">
+                      <span className="flex items-center gap-1.5 text-xs tabular-nums text-ink-subtle">
                         <span
                           className={`inline-flex items-center gap-1 rounded-sm px-1.5 py-px text-[10px] font-bold ${
                             buy
-                              ? "bg-slate-900 text-white"
+                              ? "bg-inverse text-on-inverse"
                               : dividend
-                                ? "bg-green-50 text-green-800 ring-1 ring-green-600/30"
-                                : "bg-slate-100 text-slate-900 ring-1 ring-slate-300"
+                                ? "bg-positive-tint text-positive-strong ring-1 ring-positive-soft/30"
+                                : "bg-surface-muted text-ink ring-1 ring-line-strong"
                           }`}
                         >
                           {buy ? (
@@ -511,12 +511,12 @@ function Board({
                     {/* The cash it moved, in the share's currency (a sale's stays in it); for one
                         not in CAD, about how much that was in CAD under it. */}
                     <span
-                      className={`text-right text-sm font-semibold tabular-nums ${buy ? "text-red-600" : "text-green-700"}`}
+                      className={`text-right text-sm font-semibold tabular-nums ${buy ? "text-negative" : "text-positive"}`}
                     >
                       {buy ? "−" : "+"}
                       {amountText(t, looks[t.symbol]?.currency ?? null)}
                       {looks[t.symbol]?.currency && looks[t.symbol]?.currency !== "CAD" && (
-                        <span className="block text-[10px] font-normal text-slate-500">{`≈ ${money.format(cadOf(t))} CAD`}</span>
+                        <span className="block text-[10px] font-normal text-ink-subtle">{`≈ ${money.format(cadOf(t))} CAD`}</span>
                       )}
                     </span>
                   </li>

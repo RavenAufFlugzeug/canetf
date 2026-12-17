@@ -38,7 +38,7 @@ export default function MapDetail({ name, symbol, badge, closeHref, children }: 
   return (
     <div ref={ref} className="detail-fold scroll-mt-6" data-closed={closing ? "" : undefined} inert={closing}>
       <div>
-        <div className="mt-8 border-t border-slate-200 pt-6">
+        <div className="mt-8 border-t border-line pt-6">
           <div className="mx-auto max-w-2xl">
             <div className="rise-in flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
@@ -46,7 +46,7 @@ export default function MapDetail({ name, symbol, badge, closeHref, children }: 
                 <p className={SECTION_TITLE}>
                   {/* Name, then the ticker on its own line, so a long name never splits them. */}
                   {name}
-                  <span className="block text-base font-normal text-slate-500">{symbol}</span>
+                  <span className="block text-base font-normal text-ink-subtle">{symbol}</span>
                 </p>
               </div>
               <button

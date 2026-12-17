@@ -55,14 +55,14 @@ export default function SlideTabs<V extends string>({
       role={links ? "group" : "radiogroup"}
       aria-label={label}
       aria-labelledby={labelledBy}
-      className={`relative inline-flex max-w-full flex-wrap rounded-lg bg-slate-100 font-semibold ${
+      className={`relative inline-flex max-w-full flex-wrap rounded-lg bg-surface-muted font-semibold ${
         xs ? "gap-0.5 p-0.5 text-xs" : "gap-1 p-1 text-sm"
       } ${className}`}
     >
       <span
         ref={pill}
         aria-hidden
-        className="range-pill pointer-events-none absolute left-0 top-0 rounded-md bg-white opacity-0 shadow-sm"
+        className="range-pill pointer-events-none absolute left-0 top-0 rounded-md bg-surface opacity-0 shadow-sm"
       />
       {options.map((o) => {
         const on = o.value === value;
@@ -72,16 +72,16 @@ export default function SlideTabs<V extends string>({
           xs ? "h-7 px-2.5" : "h-7 px-4"
         } ${
           on
-            ? `text-slate-900 ${placed ? "" : "bg-white shadow-sm"}`
+            ? `text-ink ${placed ? "" : "bg-surface shadow-sm"}`
             : o.disabled
-              ? "cursor-not-allowed text-slate-300"
-              : "text-slate-500 hover:text-slate-700"
+              ? "cursor-not-allowed text-ink-ghost"
+              : "text-ink-subtle hover:text-ink-body"
         }`;
         const inner = (
           <>
             {o.label}
             {o.count !== undefined && (
-              <span className={`ml-1.5 tabular-nums ${on ? "text-slate-500" : "text-slate-400"}`}>{o.count}</span>
+              <span className={`ml-1.5 tabular-nums ${on ? "text-ink-subtle" : "text-ink-faint"}`}>{o.count}</span>
             )}
           </>
         );

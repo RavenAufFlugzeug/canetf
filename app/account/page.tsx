@@ -29,8 +29,8 @@ export default async function AccountPage() {
     <Page width="md">
       <div className={CARD}>
         <h1 className={PAGE_TITLE}>Your account</h1>
-        <p className="mt-2 text-slate-600">{user.email}</p>
-        <p className="text-sm text-slate-500">Member since {dateFormat.format(new Date(user.createdAt))}</p>
+        <p className="mt-2 text-ink-muted">{user.email}</p>
+        <p className="text-sm text-ink-subtle">Member since {dateFormat.format(new Date(user.createdAt))}</p>
 
         {/* As the Sandbox's Reset is: the site's secondary buttons, each with its mark. */}
         <div className="mt-6 flex flex-wrap gap-2">
@@ -49,7 +49,7 @@ export default async function AccountPage() {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className={SECTION_TITLE}>Your investor profile</h2>
           {profile && (
-            <span className="text-sm text-slate-500">
+            <span className="text-sm text-ink-subtle">
               Saved {dateFormat.format(new Date(profile.updatedAt))}
             </span>
           )}
@@ -59,13 +59,13 @@ export default async function AccountPage() {
           <dl className="mt-4 divide-y">
             {questions.map((q) => (
               <div key={q.id} className="flex flex-wrap justify-between gap-2 py-3">
-                <dt className="text-slate-600">{q.title}</dt>
-                <dd className="font-medium text-slate-900">{formatAnswer(answers[q.id], q.type)}</dd>
+                <dt className="text-ink-muted">{q.title}</dt>
+                <dd className="font-medium text-ink">{formatAnswer(answers[q.id], q.type)}</dd>
               </div>
             ))}
           </dl>
         ) : (
-          <p className="mt-4 text-slate-600">You haven&apos;t completed the questionnaire yet.</p>
+          <p className="mt-4 text-ink-muted">You haven&apos;t completed the questionnaire yet.</p>
         )}
 
         <Link href="/onboarding" className={`mt-6 ${button("primary")}`}>

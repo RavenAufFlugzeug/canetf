@@ -39,7 +39,7 @@ export default function ProviderLink({ fundFamily }: { fundFamily: string }) {
           strokeWidth="1.5"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="size-3.5 shrink-0 text-slate-400 transition duration-300 ease-out group-hover/link:text-slate-900 motion-safe:group-hover/link:-translate-y-px motion-safe:group-hover/link:translate-x-px"
+          className="size-3.5 shrink-0 text-ink-faint transition duration-300 ease-out group-hover/link:text-ink motion-safe:group-hover/link:-translate-y-px motion-safe:group-hover/link:translate-x-px"
         >
           <path d="M9 3h4v4M13 3 8 8M11 9.5V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2.5" />
         </svg>
@@ -94,7 +94,7 @@ function ProviderCard({ fundFamily, onClose }: { fundFamily: string; onClose: ()
           />
         ) : (
           // A building: the company, with no badge to give it.
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-muted text-ink-body">
             <svg
               aria-hidden
               viewBox="0 0 20 20"
@@ -114,14 +114,14 @@ function ProviderCard({ fundFamily, onClose }: { fundFamily: string; onClose: ()
             Behind {fundFamily}
           </p>
           <p className={SECTION_TITLE}>{company?.name ?? provider.name}</p>
-          {provider.symbol && <p className="text-sm text-slate-500">{provider.symbol}</p>}
+          {provider.symbol && <p className="text-sm text-ink-subtle">{provider.symbol}</p>}
         </div>
         <CloseButton ref={button} onClick={close} />
       </div>
-      <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">{provider.about}</p>
+      <p className="mt-3 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink-muted">{provider.about}</p>
 
       {data === "loading" ? (
-        <p className="mt-6 flex items-center gap-2 text-sm text-slate-500">
+        <p className="mt-6 flex items-center gap-2 text-sm text-ink-subtle">
           <DiamondLoader className="size-3.5" />
           Loading {provider.name}…
         </p>
@@ -142,7 +142,7 @@ function ProviderCard({ fundFamily, onClose }: { fundFamily: string; onClose: ()
           </div>
         </div>
       ) : provider.symbol ? (
-        <p className="mt-6 text-sm text-slate-500">
+        <p className="mt-6 text-sm text-ink-subtle">
           {provider.name}&apos;s prices aren&apos;t in the database yet.
         </p>
       ) : null}

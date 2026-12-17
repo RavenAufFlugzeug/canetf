@@ -19,7 +19,7 @@ export default function CloseButton({
       type="button"
       onClick={onClick}
       aria-label={label}
-      className={`group grid size-8 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 active:scale-90 ${FOCUS_RING}`}
+      className={`group grid size-8 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink-muted transition hover:border-line-strong hover:bg-surface-muted hover:text-ink active:scale-90 ${FOCUS_RING}`}
     >
       <CloseIcon className="size-3 transition-transform duration-300 motion-safe:group-hover:rotate-90" />
     </button>

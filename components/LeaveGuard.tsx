@@ -119,12 +119,12 @@ export function LeaveCard({
       className="max-w-sm overflow-hidden p-5"
     >
       <div className="flex items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-red-50 text-red-600">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-negative-tint text-negative">
           <WarnMark className="warn-pop size-5" />
         </span>
         <p className={SECTION_TITLE}>{title}</p>
       </div>
-      <p className="rise-in mt-4 text-sm text-slate-600" style={{ animationDelay: "100ms" }}>
+      <p className="rise-in mt-4 text-sm text-ink-muted" style={{ animationDelay: "100ms" }}>
         {message}
       </p>
       <div className="rise-in mt-5 flex gap-2" style={{ animationDelay: "170ms" }}>

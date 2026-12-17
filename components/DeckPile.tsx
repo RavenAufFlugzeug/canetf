@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { isPaletteName, paletteColor, type PaletteName } from "@/components/EtfBreakdown";
+import { isPaletteName, paletteColor, type PaletteName } from "@/lib/palette";
 import DeckBack from "@/components/DeckBack";
 import { DEFAULT_BACK, isDeckBack } from "@/lib/deckBack";
 import { TAG } from "@/lib/ui";
@@ -77,9 +77,9 @@ export default function DeckPile({
                 depth === 0
                   ? "motion-safe:group-hover:-translate-y-1.5 motion-safe:group-hover:-rotate-2"
                   : ""
-              } ${depth === 0 && open ? "ring-2 ring-slate-900 ring-offset-2" : ""} ${
+              } ${depth === 0 && open ? "ring-2 ring-ink ring-offset-2" : ""} ${
                 depth === 0
-                  ? "group-focus-visible:ring-2 group-focus-visible:ring-slate-400 group-focus-visible:ring-offset-2"
+                  ? "group-focus-visible:ring-2 group-focus-visible:ring-line-heavy group-focus-visible:ring-offset-2"
                   : ""
               }`}
             >
@@ -97,10 +97,10 @@ export default function DeckPile({
         </span>
       </span>
       <span className="w-full text-center leading-tight">
-        <span className="block truncate text-xs font-semibold text-slate-900">
+        <span className="block truncate text-xs font-semibold text-ink">
           {deck.name.trim() || "Untitled strategy"}
         </span>
-        <span className="text-[11px] text-slate-500">{cards}</span>
+        <span className="text-[11px] text-ink-subtle">{cards}</span>
       </span>
     </button>
   );

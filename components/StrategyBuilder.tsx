@@ -2,9 +2,10 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { isPaletteName, paletteColor, PalettePicker } from "@/components/EtfBreakdown";
+import { PalettePicker } from "@/components/EtfBreakdown";
+import { isPaletteName, paletteColor } from "@/lib/palette";
 import { DECK_BACKS, DEFAULT_BACK, type DeckBackName } from "@/lib/deckBack";
-import { DeckDesign, Suit } from "@/components/DeckBack";
+import { DeckDesign } from "@/components/DeckBack";
 import DeckPile, { cardColor, DECK_H, DECK_W, deckBack } from "@/components/DeckPile";
 import DeckBackPicker from "@/components/DeckBackPicker";
 import { FilterMenu } from "@/components/PickBoard";
@@ -22,27 +23,12 @@ import { MIN_MONTHS, RISK_LEVELS as CSA_LEVELS, RISK_YEARS } from "@/lib/risk";
 import { badgeLook, KINDS as BADGE_KINDS } from "@/lib/kinds";
 import KindMark from "@/components/KindMark";
 import {
-  AmountMark,
-  BuyMark,
-  MonthMark,
-  StartFlagMark,
-  MoveMark,
-  PauseMark,
-  PotMark,
-  SellMark,
-  SplitMark,
-  StopMark,
-} from "@/components/TestMarks";
-import {
-  actionDone,
-  actionOf,
-  complete,
   STORE,
-  wholeShares,
   etfSample,
   markSample,
   SAMPLE_ID,
   withBack,
+  withoutOld,
   withSample,
   sampleCopy,
   sampleCurrent,
@@ -106,8 +92,6 @@ import {
   slicesOf,
   portionsOf,
   type PortfolioPlan,
-  type BuySection,
-  type SellSection,
   type FrequencyNeeds,
   type Period,
   everyOf,
@@ -132,14 +116,13 @@ import {
   YIELD_RANGE,
   keyLinesOf,
   RISK_GROUPS,
-  type Action,
-  type Rule,
   type Saved,
   type Strategy,
 } from "@/lib/strategy";
 import {
   button,
   CARD_COMPACT,
+  CARD_FACE,
   CARD_SLOT,
   CHIP,
   CHIP_ALL,
@@ -158,9 +141,22 @@ import {
   SECTION_TITLE,
   STEP_BUTTON,
   STEPPER,
-  TAG,
   TAG_SHAPE,
 } from "@/lib/ui";
+import {
+  CARD_H,
+  CARD_W,
+  CardFace,
+  KINDS,
+  kindInfo,
+  RiskMark,
+  SECTION_MARK,
+  TargetMark,
+  TrendMark,
+  sectionOfCard,
+  type CardSection,
+  type MarkComponent,
+} from "@/components/StrategyCardFace";
 
 // The Strategies page's builder (app/strategy/page.tsx). For now, only making decks and designing
 // them: each strategy is a deck, on the shelf at the top, the decks kept face down (DeckBack, in
@@ -169,38 +165,23 @@ import {
 // many buy, sell and monthly cards as it needs (KINDS), and its one target card. So far only the
 // target (what it invests in: TargetEditor) can be set; the others are only added and removed. The first deck is the ETF sample, empty for now. The
 // decks are kept in this browser. (What a deck applies to, its cards and its plan for money are
-// being rebuilt; the Sandbox still runs whatever a kept deck holds, and shows its cards with
-// RuleCardFace, below.)
+// being rebuilt.)
 
-const OLD_STORE = "canetf-strategy-draft-v2";
 
 // A card's size, as the Sandbox's; and the room between cards laid side by side.
-export const CARD_W = 116;
-export const CARD_H = 150;
 let next = 1;
 const newDeck = (d: Partial<Strategy> = {}): Strategy => ({
   id: next++,
   name: "New strategy",
-  scope: "sector",
-  sector: "Technology",
-  symbol: "",
-  rules: [],
   back: DEFAULT_BACK,
   ...d,
 });
-
-// The card to edit first in a deck just added: its first (none, without cards).
-const editingFirst = (editing: Saved["editing"], d: Strategy) =>
-  d.rules.length ? { ...editing, [d.id]: d.rules[0].id } : editing;
 
 // The shelf before anything is kept: the ETF sample alone, open.
 function starting(): Saved {
   const deck = etfSample();
   return { decks: [deck], open: deck.id, editing: {} };
 }
-
-// A card's name, or its place in the deck if it has none.
-const ruleName = (r: Rule, i: number) => r.name.trim() || `Card ${i + 1}`;
 
 // The site's fields and labels (lib/ui.ts).
 const FIELD = field("sm");
@@ -320,28 +301,17 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
     setAsking(draft ? { go } : { go, message: "You're leaving this card for the target card." });
   };
 
-  // The decks kept from before (or a draft from before there were decks, as the first deck),
-  // then kept as they change. (Read once the page is up, as SandboxAliases reads its names.)
+  // The decks kept from before (their old rules dropped: withoutOld), then kept as they change. (Read once the page is up, as SandboxAliases reads its names.)
   useEffect(() => {
     if (preview) return;
     const frame = requestAnimationFrame(() => {
       try {
         const stored = JSON.parse(localStorage.getItem(STORE) ?? "null") as Saved | null;
-        const kept = stored && { ...stored, decks: stored.decks.map(withBack).map(withFrequency) };
-        const draft = JSON.parse(localStorage.getItem(OLD_STORE) ?? "null") as Omit<Strategy, "id"> | null;
-        const ids = (d: Strategy[]) =>
-          d.flatMap((s) => [
-            s.id,
-            ...s.rules.flatMap((r) => [r.id, ...r.conditions.map((c) => c.id)]),
-            ...(s.cards ?? []).map((c) => c.id),
-          ]);
+        const kept = stored && { ...stored, decks: stored.decks.map(withoutOld).map(withBack).map(withFrequency) };
+        const ids = (d: Strategy[]) => d.flatMap((s) => [s.id, ...(s.cards ?? []).map((c) => c.id)]);
         if (kept?.decks?.length) {
           next = Math.max(next, ...ids(kept.decks)) + 1;
           setSaved(kept);
-        } else if (draft?.rules?.length && draft.scope) {
-          next = Math.max(next, ...ids([{ ...draft, id: 0 }])) + 1;
-          const deck = { ...draft, id: next++ };
-          setSaved({ decks: [deck], open: deck.id, editing: { [deck.id]: deck.rules[0].id } });
         }
         // The ETF sample: always on the shelf, first, in its latest form (the old examples gone).
         // (Whether the kept one is the latest is read now: the update below runs later, after
@@ -382,7 +352,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
     setSaved((s) => ({
       decks: [...s.decks, d],
       open: d.id,
-      editing: editingFirst(s.editing, d),
+      editing: s.editing,
     }));
   };
   // The card being made, confirmed and saved: into the deck, and chosen.
@@ -475,9 +445,9 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                 {locked ? (
                   <div className="flex min-w-48 flex-1 flex-col gap-1.5">
                     <p className={LABEL}>Strategy name</p>
-                    <p className="flex h-9 items-center gap-2 text-sm font-semibold text-slate-900">
+                    <p className="flex h-9 items-center gap-2 text-sm font-semibold text-ink">
                       {deck.name}
-                      <span className={`${TAG_SHAPE} border border-slate-300 text-slate-600`}>Read-only</span>
+                      <span className={`${TAG_SHAPE} border border-line-strong text-ink-muted`}>Read-only</span>
                     </p>
                   </div>
                 ) : (
@@ -538,7 +508,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                 (so their animations aren't always playing on the page). */}
             <p className={`mt-5 ${LABEL}`}>Deck design</p>
             <div className="mt-2 flex items-center gap-3">
-              <span key={deckBack(deck)} className="text-fade-in text-sm font-semibold text-slate-900">
+              <span key={deckBack(deck)} className="text-fade-in text-sm font-semibold text-ink">
                 {DECK_BACKS.find((b) => b.value === deckBack(deck))?.label}
               </span>
               {!locked && (
@@ -574,9 +544,9 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                       ["Indicator cards", "Every deck has these. They act on nothing themselves: they watch, and report for the action cards to use.", INDICATOR_ROW],
                     ] as const
                   ).map(([heading, about, row], r) => (
-                    <div key={heading} className={r ? "mt-8 border-t border-slate-100 pt-6" : "mt-5"}>
+                    <div key={heading} className={r ? "mt-8 border-t border-line-faint pt-6" : "mt-5"}>
                       <p className={LABEL}>{heading}</p>
-                      <p className="mt-0.5 text-xs text-slate-500">{about}</p>
+                      <p className="mt-0.5 text-xs text-ink-subtle">{about}</p>
                       <div className="mt-4 flex flex-wrap items-start gap-x-4 gap-y-6">
                         {row.map((kind) => {
                           const ofKind = kind === "target" ? [] : cards.filter((c) => c.kind === kind);
@@ -693,7 +663,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                           </div>
                         ) : (
                           (view === "buy" || view === "sell") && (
-                            <p className="text-fade-in basis-full text-sm text-slate-500">
+                            <p className="text-fade-in basis-full text-sm text-ink-subtle">
                               All cards used. Discard a card to create a new one.
                             </p>
                           )
@@ -707,7 +677,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                   <div
                     key={draft ? "draft" : editing ? editing.id : view}
                     data-locked={locked || undefined}
-                    className="view-in mt-6 border-t border-slate-100 pt-6 empty:hidden"
+                    className="view-in mt-6 border-t border-line-faint pt-6 empty:hidden"
                   >
                     {draft === "target" ? (
                       <DraftEditor label="Target" onSave={saveDraft} onDiscard={() => setDraft(null)}>
@@ -799,7 +769,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                         ) : view === "frequency" ? (
                           <FrequencyCardEditor needs={editing.frequency ?? {}} onChange={(frequency) => updateCard(editing.id, { frequency })} />
                         ) : (
-                          <p className="mt-3 text-sm text-slate-500">What this card does is coming soon.</p>
+                          <p className="mt-3 text-sm text-ink-subtle">What this card does is coming soon.</p>
                         )}
                         {!locked && (
                           <DiscardCardButton
@@ -825,7 +795,7 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
                 title="Discard card?"
                 message={
                   <>
-                    <span className="font-semibold text-slate-900">{discarding.name}</span> will be taken out of this
+                    <span className="font-semibold text-ink">{discarding.name}</span> will be taken out of this
                     deck.
                   </>
                 }
@@ -842,119 +812,14 @@ export default function StrategyBuilder({ preview = false }: { preview?: boolean
 
 // The kinds of card a deck can add, in their order on the table: its starting card, then its buy,
 // sell and frequency cards. (Its target card, always there, comes last.) Each with its name and mark.
-type MarkComponent = (props: { className?: string }) => React.ReactNode;
-const KINDS: Record<CardKind, { label: string; Mark: MarkComponent }> = {
-  starting: { label: "Starting", Mark: StartFlagMark },
-  buy: { label: "Buy", Mark: BuyMark },
-  sell: { label: "Sell", Mark: SellMark },
-  frequency: { label: "Frequency", Mark: MonthMark },
-  risk: { label: "Risk monitor", Mark: RiskMark },
-  trend: { label: "Trend monitor", Mark: TrendMark },
-};
 const KIND_ORDER = Object.keys(KINDS) as CardKind[];
 // The layout's two rows: the action cards (the target's place last), then the indicator cards.
 const ACTION_ROW = [...KIND_ORDER.filter((k) => !isIndicator(k)), "target" as const];
 const INDICATOR_ROW = KIND_ORDER.filter(isIndicator);
 // (The target card, as the card chosen: no deck card's id is ever below zero.)
 const TARGET_ID = -1;
-// A kind's name and mark, the target's included.
-const kindInfo = (kind: CardKind | "target") => (kind === "target" ? { label: "Target", Mark: TargetMark } : KINDS[kind]);
 // The way back from a kind to the layout.
 const BACK_BUTTON = QUIET_BUTTON;
-
-// A card, in the style of the old rule cards: white, edged in the deck's colour, its kind's letter
-// over the deck's suit in two corners (top left, and bottom right turned over, as a playing card's
-// rank), its mark on a tile of the deck's colour, its
-// kind tagged in white on black, and its name (for the kinds a deck can have several of). Chosen, it is lifted and tagged "Editing".
-function CardFace({
-  label,
-  kind,
-  color,
-  on = false,
-  tag = "Editing",
-  faded = false,
-  rank,
-  section,
-}: {
-  label: string;
-  kind: CardKind | "target";
-  // (Its corners' figure, where not its kind's: a buy card's number, from 0 in the order made.)
-  rank?: string;
-  // (A buy or sell card's section: its mark and short name, under its name.)
-  section?: CardSection;
-  color: string;
-  on?: boolean;
-  tag?: string;
-  // (Not in the deck yet, being set up: faded a little, and a little grey.)
-  faded?: boolean;
-}) {
-  const { Mark } = kindInfo(kind);
-  const corner = (flip?: boolean) => (
-    <span
-      className={`absolute flex flex-col items-center leading-none ${flip ? "bottom-1.5 right-1.5 rotate-180" : "left-1.5 top-1.5"}`}
-    >
-      {/* Its figure, as a playing card's rank: the target's a placeholder 0 for now; the
-          others', their kind's letter. */}
-      <span className="text-base font-bold tabular-nums text-slate-900">{rank ?? (kind === "target" ? "0" : CORNER[kind])}</span>
-      <Suit color={color} />
-    </span>
-  );
-  return (
-    <span
-      className={`relative block rounded-xl text-left transition-[box-shadow,translate] duration-500 ease-[cubic-bezier(0.3,1.25,0.5,1)] ${
-        on ? "-translate-y-2 shadow-xl ring-2 ring-slate-900 ring-offset-2" : "group-hover:-translate-y-1"
-      }`}
-      style={{ width: CARD_W, height: CARD_H }}
-    >
-      <span
-        className={`absolute inset-0 rounded-xl border-[2.5px] bg-white shadow-md transition-[border-color,opacity,filter] duration-500 ease-[ease] ${
-          faded ? "opacity-60 grayscale-[60%]" : ""
-        }`}
-        style={{ borderColor: color }}
-      >
-        {corner()}
-        {corner(true)}
-        <span className="flex size-full flex-col items-center justify-center gap-1 px-6 text-center">
-          <span
-            className="mark-tile grid size-7 place-items-center rounded-lg text-white ring-1 ring-black/5 transition-[background-color] duration-500 ease-[ease]"
-            style={{ backgroundColor: color }}
-          >
-            <Mark className="size-4" />
-          </span>
-          <span className={`${TAG_SHAPE} bg-slate-900 text-white`}>
-            {KIND_WORD[kind]}
-          </span>
-          {/* Its name: the kinds a deck can have several of have their own; the target card's is
-              always "Range of Application"; the starting card has none (its tag says enough). */}
-          {kind !== "starting" && (
-            <span className="w-full truncate text-[10px] font-medium leading-tight text-slate-500">
-              {kind === "target" ? "Range of Application" : label}
-            </span>
-          )}
-          {section &&
-            (() => {
-              const Mark = SECTION_MARK[section];
-              return (
-                <span className={`${TAG_SHAPE} max-w-full gap-1 bg-slate-100 text-slate-700`}>
-                  <Mark className="size-2.5 shrink-0" />
-                  <span className="min-w-0 truncate">{SECTION_SHORT[section]}</span>
-                </span>
-              );
-            })()}
-        </span>
-      </span>
-      {/* Being edited: tagged on its top edge. */}
-      <span
-        aria-hidden
-        className={`pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 ${TAG} shadow transition-[opacity,scale] duration-(--fade) ease-[cubic-bezier(0.3,1.25,0.5,1)] ${
-          on ? "scale-100 opacity-100" : "scale-75 opacity-0"
-        }`}
-      >
-        {tag}
-      </span>
-    </span>
-  );
-}
 
 // The deck designs, in a pop-up: each as on the page before (DeckBackPicker); picking one uses it
 // and closes the pop-up, as Done (or Escape, or a click beside it) does.
@@ -979,7 +844,7 @@ function DesignPopup({
   return (
     <Popup label="Deck design" leaving={leaving} onClose={close} className="w-full max-w-lg p-6">
       <p className={SECTION_TITLE}>Deck design</p>
-      <p className="mt-1 text-sm text-slate-600">How this deck&apos;s cards look.</p>
+      <p className="mt-1 text-sm text-ink-muted">How this deck&apos;s cards look.</p>
       <DeckBackPicker
         chosen={chosen}
         classicColor={classicColor}
@@ -1001,7 +866,7 @@ function DesignPopup({
 // (`onSave`: Confirm and save, before it, done with the card: it is kept, and back to its kind's cards.)
 function DiscardCardButton({ onDiscard, onSave }: { onDiscard: () => void; onSave?: () => void }) {
   return (
-    <div className={`mt-6 flex items-center border-t border-slate-100 pt-4 ${onSave ? "justify-between" : "justify-end"}`}>
+    <div className={`mt-6 flex items-center border-t border-line-faint pt-4 ${onSave ? "justify-between" : "justify-end"}`}>
       {onSave && (
         <button type="button" onClick={onSave} className={button("primary")}>
           Save
@@ -1029,15 +894,15 @@ function SavedCard({ name, onClose }: { name: string; onClose: () => void }) {
   return (
     <Popup label="Saved" leaving={leaving} onClose={close} initialFocus={ok} className="max-w-sm overflow-hidden p-5">
       <div className="flex items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-success-tint text-success-soft">
           <svg aria-hidden viewBox="0 0 20 20" className="warn-pop size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4.5 10.5 8.2 14 15.5 6.5" />
           </svg>
         </span>
         <p className={SECTION_TITLE}>Saved</p>
       </div>
-      <p className="rise-in mt-4 text-sm text-slate-600" style={{ animationDelay: "100ms" }}>
-        <span className="font-semibold text-slate-900">{name}</span> is now in this deck.
+      <p className="rise-in mt-4 text-sm text-ink-muted" style={{ animationDelay: "100ms" }}>
+        <span className="font-semibold text-ink">{name}</span> is now in this deck.
       </p>
       <div className="rise-in mt-5 flex" style={{ animationDelay: "170ms" }}>
         <button ref={ok} type="button" onClick={close} className={`flex-1 ${button("primary")}`}>
@@ -1108,7 +973,7 @@ function NameField({
         className={`${FIELD} normal-case tracking-normal ${problem ? "border-red-400 focus:border-red-500" : ""}`}
       />
       <span
-        className={`text-xs font-normal normal-case tracking-normal text-red-600 transition-opacity duration-200 ${
+        className={`text-xs font-normal normal-case tracking-normal text-negative transition-opacity duration-200 ${
           problem ? "opacity-100" : "opacity-0"
         }`}
         aria-live="polite"
@@ -1159,7 +1024,7 @@ function CardStack({ count, color, children }: { count: number; color: string; c
         <span
           key={k}
           aria-hidden
-          className="absolute rounded-xl border-[2.5px] bg-white shadow-sm"
+          className={`${CARD_FACE} absolute rounded-xl border-[2.5px] shadow-sm`}
           style={{ left: k * 5, top: 0, width: CARD_W, height: CARD_H, borderColor: color }}
         />
       ))}
@@ -1187,8 +1052,8 @@ function MissingSlot({
     <span
       className={`grid content-center justify-items-center gap-1.5 rounded-xl border-2 border-dashed px-2 text-center transition-colors ${
         optional
-          ? "border-slate-300 text-slate-400 group-hover:border-slate-500 group-hover:text-slate-600"
-          : "border-amber-300 bg-amber-50/40 text-amber-600 group-hover:border-amber-500"
+          ? "border-line-strong text-ink-faint group-hover:border-line-heavier group-hover:text-ink-muted"
+          : "border-caution-edge-strong bg-caution-tint/40 text-caution-soft group-hover:border-amber-500"
       }`}
       style={{ width: CARD_W, height: CARD_H }}
     >
@@ -1217,16 +1082,16 @@ function KindStatus({
   // (An indicator the deck has none of isn't missing: it is optional, and said so in grey.)
   if (!has && optional)
     return (
-      <p className="flex h-5 items-center gap-1.5 text-[11px] font-semibold text-slate-500">
-        <span aria-hidden className="size-3.5 shrink-0 rounded-full bg-slate-300" />
+      <p className="flex h-5 items-center gap-1.5 text-[11px] font-semibold text-ink-subtle">
+        <span aria-hidden className="size-3.5 shrink-0 rounded-full bg-track" />
         {label}
-        <span className="font-normal text-slate-400">· {soon ? "Coming soon" : "None yet"}</span>
+        <span className="font-normal text-ink-faint">· {soon ? "Coming soon" : "None yet"}</span>
       </p>
     );
   return (
     <p
       className={`flex h-5 items-center gap-1.5 text-[11px] font-semibold transition-colors duration-300 ${
-        has ? "text-slate-600" : "text-amber-600"
+        has ? "text-ink-muted" : "text-caution-soft"
       }`}
     >
       {has ? (
@@ -1241,7 +1106,7 @@ function KindStatus({
       )}
       {label}
       {has ? (
-        count > 1 && <span className="font-normal text-slate-400">· {count}</span>
+        count > 1 && <span className="font-normal text-ink-faint">· {count}</span>
       ) : (
         <span className="sr-only">, missing</span>
       )}
@@ -1249,17 +1114,6 @@ function KindStatus({
   );
 }
 
-// Each kind's letter in its card's corners (the target's: 0, for now; a buy card's, its number instead), and its word on its tag.
-const CORNER: Record<CardKind, string> = { starting: "S", buy: "B", sell: "S", frequency: "F", risk: "R", trend: "T" };
-const KIND_WORD: Record<CardKind | "target", string> = {
-  starting: "Start",
-  buy: "Buy",
-  sell: "Sell",
-  frequency: "Frequency",
-  target: "Target",
-  risk: "Risk",
-  trend: "Trend",
-};
 
 // Room for another card of the kind open: a dashed slot, to add one.
 function AddCardSlot({ onAdd }: { onAdd: () => void }) {
@@ -1267,7 +1121,7 @@ function AddCardSlot({ onAdd }: { onAdd: () => void }) {
     <button
       type="button"
       onClick={onAdd}
-      className={`${CARD_SLOT} content-center gap-1.5 transition-colors hover:border-slate-500 hover:text-slate-700 ${FOCUS_RING}`}
+      className={`${CARD_SLOT} content-center gap-1.5 transition-colors hover:border-line-heavier hover:text-ink-body ${FOCUS_RING}`}
       style={{ width: CARD_W, height: CARD_H }}
     >
       <PlusMark className="mx-auto size-4" />
@@ -1283,7 +1137,7 @@ function TargetEditor({ target, onTarget }: { target: Target; onTarget: (change:
   const companies = target.kind === "companies";
   return (
     <section aria-label="Target card">
-      <p className="text-sm text-slate-600">What this strategy invests in.</p>
+      <p className="text-sm text-ink-muted">What this strategy invests in.</p>
       <div className="mt-3 flex">
         <SlideTabs
           label="Companies or ETFs"
@@ -1349,12 +1203,12 @@ function LegendPicker({
   const row = (on: boolean) =>
     `flex items-center gap-2 rounded-md px-2 py-1 text-left text-xs transition duration-300 ${FOCUS_RING} ${
       on
-        ? "bg-white font-semibold text-slate-900 shadow-md shadow-slate-900/10 ring-1 ring-slate-900"
-        : "text-slate-400 hover:bg-white hover:text-slate-600"
+        ? "bg-surface font-semibold text-ink shadow-md shadow-black/10 ring-1 ring-ink"
+        : "text-ink-faint hover:bg-surface hover:text-ink-muted"
     }`;
   const tile = (on: boolean) =>
     `flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition duration-300 ${FOCUS_RING} ${
-      on ? "border-slate-900 bg-white shadow-md shadow-slate-900/10" : "border-transparent opacity-50 hover:border-slate-200 hover:bg-white hover:opacity-80"
+      on ? "border-ink bg-surface shadow-md shadow-black/10" : "border-transparent opacity-50 hover:border-line hover:bg-surface hover:opacity-80"
     }`;
   return (
     <>
@@ -1362,7 +1216,7 @@ function LegendPicker({
       <ul className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2">
         <li>
           <button type="button" aria-pressed={!naics.length} onClick={() => onNaics([])} className={`w-full ${row(!naics.length)}`}>
-            <span aria-hidden className="size-3.5 shrink-0 rounded-full bg-white ring-1 ring-inset ring-slate-300" />
+            <span aria-hidden className="size-3.5 shrink-0 rounded-full bg-surface ring-1 ring-inset ring-line-strong" />
             <span>All NAICS groups</span>
           </button>
         </li>
@@ -1376,7 +1230,7 @@ function LegendPicker({
                   className={`size-3.5 shrink-0 rounded-full transition-opacity duration-300 ${on ? "opacity-100" : "opacity-25"}`}
                   style={{ background: g.color }}
                 />
-                <span className={`tabular-nums font-medium ${on ? "text-slate-900" : ""}`}>{g.code.replace("-", "\u2013")}</span>
+                <span className={`tabular-nums font-medium ${on ? "text-ink" : ""}`}>{g.code.replace("-", "\u2013")}</span>
                 <span className="min-w-0 truncate">{g.name}</span>
               </button>
             </li>
@@ -1388,12 +1242,12 @@ function LegendPicker({
       <ul className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
         <li>
           <button type="button" aria-pressed={!kinds.length} onClick={() => onKinds([])} className={`w-full ${tile(!kinds.length)}`}>
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-900 text-white">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-inverse text-on-inverse">
               <KindMark kind="Company" className="size-4" />
             </span>
             <span className="min-w-0 leading-tight">
-              <span className="block text-xs font-semibold text-slate-900">All sectors</span>
-              <span className="block truncate text-[11px] text-slate-500">Every stock</span>
+              <span className="block text-xs font-semibold text-ink">All sectors</span>
+              <span className="block truncate text-[11px] text-ink-subtle">Every stock</span>
             </span>
           </button>
         </li>
@@ -1404,14 +1258,14 @@ function LegendPicker({
               <button type="button" aria-pressed={on} onClick={() => onKinds(flip(kinds, k.kind))} className={`w-full ${tile(on)}`}>
                 <span
                   className={`grid size-7 shrink-0 place-items-center rounded-full transition-colors duration-300 ${
-                    on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"
+                    on ? "bg-inverse text-on-inverse" : "bg-surface-muted text-ink-body"
                   }`}
                 >
                   <KindMark kind={k.kind} className="size-4" />
                 </span>
                 <span className="min-w-0 leading-tight">
-                  <span className="block text-xs font-semibold text-slate-900">{k.label}</span>
-                  <span className="block truncate text-[11px] text-slate-500">{k.from}</span>
+                  <span className="block text-xs font-semibold text-ink">{k.label}</span>
+                  <span className="block truncate text-[11px] text-ink-subtle">{k.from}</span>
                 </span>
               </button>
             </li>
@@ -1500,7 +1354,7 @@ function RiskMonitorEditor({
     <section aria-label="Risk monitor">
       {why && <StandardNotes section={why} measure={measure} term={term} companies={vsMarket} onClose={() => setWhy(null)} />}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="max-w-2xl text-sm text-slate-600">
+        <p className="max-w-2xl text-sm text-ink-muted">
           {kind === "risk"
             ? "Reports whether the price and the dividend stayed stable or fluctuated, over each term."
             : "Reports whether the price and the dividend rose or fell, over each term."}
@@ -1534,7 +1388,7 @@ function RiskMonitorEditor({
             />
           </span>
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
           {measure === "price" ? (
             <>
               <DaysStepper term={term} value={m.days ?? TERM_DAYS[term].standard} onChange={setDays} />
@@ -1544,13 +1398,13 @@ function RiskMonitorEditor({
             </>
           ) : (
             // (A dividend's: fixed to the standard, its payment schedule's; locked, and said so.)
-            <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 pl-2 pr-1 text-xs font-semibold text-slate-900 shadow-sm">
-              <svg aria-hidden viewBox="0 0 12 12" className="size-3 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+            <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-surface-sunken pl-2 pr-1 text-xs font-semibold text-ink shadow-sm">
+              <svg aria-hidden viewBox="0 0 12 12" className="size-3 text-ink-subtle" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
                 <rect x="2.5" y="5.5" width="7" height="5" rx="1.2" />
                 <path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" />
               </svg>
               {DIVIDEND_TERM[term]}
-              <span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 ring-1 ring-inset ring-slate-200">
+              <span className="rounded-md bg-surface px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-subtle ring-1 ring-inset ring-line">
                 Standard
               </span>
             </span>
@@ -1673,12 +1527,12 @@ function StartingNotes({ onClose }: { onClose: () => void }) {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.setTimeout(onClose, calm ? 0 : POPUP_OUT_MS);
   };
-  const b = (text: string) => <span className="font-semibold text-slate-900">{text}</span>;
+  const b = (text: string) => <span className="font-semibold text-ink">{text}</span>;
   return (
     <Popup label="The starting card" leaving={leaving} onClose={close} initialFocus={ok} className="w-full max-w-lg p-6">
       <p className={LABEL}>Starting</p>
       <p className={`mt-1 ${SECTION_TITLE}`}>Starting the strategy</p>
-      <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-600">
+      <div className="mt-3 space-y-3 text-sm leading-relaxed text-ink-muted">
         <p>
           {b("As the strategy starts,")}{" "}the buy cards rank what could be bought for the first time, and the strategy
           plans how to put the money it has to work.
@@ -1753,16 +1607,16 @@ function FrequencyNotes({ onClose }: { onClose: () => void }) {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.setTimeout(onClose, calm ? 0 : POPUP_OUT_MS);
   };
-  const b = (text: string) => <span className="font-semibold text-slate-900">{text}</span>;
+  const b = (text: string) => <span className="font-semibold text-ink">{text}</span>;
   return (
     <Popup label="The frequency card" leaving={leaving} onClose={close} initialFocus={ok} className="w-full max-w-lg p-6">
       <p className={LABEL}>Frequency</p>
       <p className={`mt-1 ${SECTION_TITLE}`}>Updating the ranking</p>
-      <p className="mt-3 text-sm leading-relaxed text-slate-600">
+      <p className="mt-3 text-sm leading-relaxed text-ink-muted">
         {b("The buy cards rank what could be bought,")}{" "}best first, by your preferences. This card sets when that
         ranking is worked out again, and what happens then.
       </p>
-      <div className="mt-4 space-y-4 text-sm leading-relaxed text-slate-600">
+      <div className="mt-4 space-y-4 text-sm leading-relaxed text-ink-muted">
         {(
           [
             [
@@ -1798,7 +1652,7 @@ function FrequencyNotes({ onClose }: { onClose: () => void }) {
             ],
           ] as const
         ).map(([title, body], i) => (
-          <div key={title} className={i ? "border-t border-slate-100 pt-4" : undefined}>
+          <div key={title} className={i ? "border-t border-line-faint pt-4" : undefined}>
             <p className={PANEL_TITLE}>{title}</p>
             <div className="mt-1.5 space-y-2">{body}</div>
           </div>
@@ -1902,13 +1756,13 @@ function YieldNotes({ yieldMin, onClose }: { yieldMin: number; onClose: () => vo
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.setTimeout(onClose, calm ? 0 : POPUP_OUT_MS);
   };
-  const b = (text: string) => <span className="font-semibold text-slate-900">{text}</span>;
+  const b = (text: string) => <span className="font-semibold text-ink">{text}</span>;
   const money = (n: number) => `$${n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return (
     <Popup label="Dividend yield" leaving={leaving} onClose={close} initialFocus={ok} className="w-full max-w-lg p-6">
       <p className={LABEL}>Long term holding</p>
       <p className={`mt-1 ${SECTION_TITLE}`}>Dividend yield</p>
-      <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-600">
+      <div className="mt-3 space-y-3 text-sm leading-relaxed text-ink-muted">
         <p>
           {b("The dividends paid over the last year, as a share of today's price.")}{" "}It is how much the holding pays you
           each year for what it costs now.
@@ -1972,7 +1826,7 @@ function KeepList({ keep, onChange }: { keep: KeptListing[]; onChange: (keep: Ke
         />
       </div>
       {(looking || failed) && (
-        <p key={looking ?? failed} className="text-fade-in mt-2 flex items-center gap-2 text-sm text-slate-500">
+        <p key={looking ?? failed} className="text-fade-in mt-2 flex items-center gap-2 text-sm text-ink-subtle">
           {looking ? (
             <>
               <DiamondLoader className="size-3.5" />
@@ -1985,20 +1839,20 @@ function KeepList({ keep, onChange }: { keep: KeptListing[]; onChange: (keep: Ke
       )}
       <div className="mt-3">
         {keep.length ? (
-          <ul className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+          <ul className="overflow-hidden rounded-lg border border-line bg-surface">
             {keep.map((k, i) => (
               <li key={k.symbol} data-out={going.includes(k.symbol) ? "" : undefined} className="chosen-row grid">
                 <div className="min-h-0 overflow-hidden">
-                  <div className={`flex items-center gap-3 px-3 py-2.5 ${i ? "border-t border-slate-100" : ""}`}>
+                  <div className={`flex items-center gap-3 px-3 py-2.5 ${i ? "border-t border-line-faint" : ""}`}>
                     <span
                       className="grid size-8 shrink-0 place-items-center rounded-full shadow-sm"
                       style={{ background: k.color, color: k.mark }}
                     >
                       <KindMark kind={k.kind} className="size-4" />
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
                       {k.name}
-                      <span className="ml-1.5 text-xs font-normal text-slate-500">{k.symbol}</span>
+                      <span className="ml-1.5 text-xs font-normal text-ink-subtle">{k.symbol}</span>
                     </span>
                     <button
                       type="button"
@@ -2045,11 +1899,11 @@ function lineMeans(l: KeyLine) {
 // shield), in a round badge in a soft colour for its risk, green for low through amber to rose for
 // high (the CSA's five on the same scale); grey once avoided.
 const RISK_TONES = [
-  "bg-emerald-50 text-emerald-600 ring-emerald-200",
-  "bg-lime-50 text-lime-700 ring-lime-200",
-  "bg-amber-50 text-amber-600 ring-amber-200",
-  "bg-orange-50 text-orange-600 ring-orange-200",
-  "bg-rose-50 text-rose-500 ring-rose-200",
+  "bg-success-tint text-success-soft ring-success-edge",
+  "bg-mild-tint text-mild ring-mild-edge",
+  "bg-caution-tint text-caution-soft ring-caution-edge",
+  "bg-elevated-tint text-elevated ring-elevated-edge",
+  "bg-alert-tint text-rose-500 ring-alert-edge",
 ];
 const toneOf = (l: KeyLine) => (l.group === "csa" ? l.level : isTrendGroup(l.group) ? (l.level % 3) * 2 : l.level * 2);
 function KeyLineMark({ line, avoided = false, className = "size-7" }: { line: KeyLine; avoided?: boolean; className?: string }) {
@@ -2057,7 +1911,7 @@ function KeyLineMark({ line, avoided = false, className = "size-7" }: { line: Ke
     <span
       aria-hidden
       className={`grid shrink-0 place-items-center rounded-md ring-1 ring-inset transition-colors duration-300 ${className} ${
-        avoided ? "bg-slate-50 text-slate-300 ring-slate-200" : RISK_TONES[toneOf(line)]
+        avoided ? "bg-surface-sunken text-ink-ghost ring-line" : RISK_TONES[toneOf(line)]
       }`}
     >
       <svg viewBox="0 0 16 16" className="size-[55%]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -2122,7 +1976,7 @@ function BuyCardEditor({
           {/* The CSA's ratings: their own table, under a switch. */}
           <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1">
             <Switch on={csa} disabled={!etfTarget} onChange={(on) => onChange({ ...needs, csa: on })} label="CSA risk rating" />
-            {!etfTarget && <span className="text-xs text-slate-400">ETF targets only</span>}
+            {!etfTarget && <span className="text-xs text-ink-faint">ETF targets only</span>}
           </div>
           <Fold open={csa}>
             <Presets needs={needs} tiles={["averseCsa"]} onChange={onChange} />
@@ -2182,7 +2036,6 @@ function Fold({ open, children }: { open: boolean; children: React.ReactNode }) 
 }
 
 // A buy or sell card's sections, by name.
-type CardSection = BuySection | SellSection;
 const SECTION_NAME: Record<CardSection, string> = {
   risk: "Risk preference",
   trend: "Trend preference",
@@ -2190,61 +2043,6 @@ const SECTION_NAME: Record<CardSection, string> = {
   profit: "Cut profit",
   loss: "Cut loss",
   hold: "Long term holding",
-};
-// (On a card's face, where there is less room.)
-const SECTION_SHORT: Record<CardSection, string> = {
-  risk: "Risk",
-  trend: "Trend",
-  portfolio: "Portfolio",
-  profit: "Profit",
-  loss: "Loss",
-  hold: "Hold",
-};
-// A card's section, if it has one (a buy or sell card's).
-const sectionOfCard = (c: DeckCard): CardSection | undefined =>
-  c.kind === "buy" ? sectionOf(c.buy) : c.kind === "sell" ? sellSectionOf(c.sell) : undefined;
-// And by mark: the risk preference a shield (what it guards against); the portfolio a pie (how it is
-// shared out); cut profit a rise reaching its line, cut loss a fall reaching its; long term holding
-// a safe (its dial, its hinge, its feet).
-const SECTION_MARK: Record<CardSection, MarkComponent> = {
-  profit: ({ className = "" }) => (
-    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M2.5 3.25h11" strokeDasharray="1.5 2" />
-      <path d="M2 13 6 9l2.5 2.5L13 5.5" />
-    </svg>
-  ),
-  loss: ({ className = "" }) => (
-    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M2.5 12.75h11" strokeDasharray="1.5 2" />
-      <path d="M2 3 6 7l2.5-2.5L13 10.5" />
-    </svg>
-  ),
-  hold: ({ className = "" }) => (
-    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="2.5" width="12" height="10" rx="1.5" />
-      <circle cx="9" cy="7.5" r="2.5" />
-      <circle cx="9" cy="7.5" r="0.6" fill="currentColor" stroke="none" />
-      <path d="M4.5 5.5v4M4 12.5v1.25M12 12.5v1.25" />
-    </svg>
-  ),
-  risk: ({ className = "" }) => (
-    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M8 1.75 13 3.5v4c0 3.2-2.1 5.6-5 6.75C5.1 13.1 3 10.7 3 7.5v-4Z" />
-      <path d="m5.75 8 1.6 1.6 2.9-3.1" />
-    </svg>
-  ),
-  trend: ({ className = "" }) => (
-    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M2 11.5 6 7.5l2.5 2.5L14 4.5" />
-      <path d="M10 4.5h4v4" />
-    </svg>
-  ),
-  portfolio: ({ className = "" }) => (
-    <svg aria-hidden viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M7 2.5a5.5 5.5 0 1 0 6.5 6.5H7Z" />
-      <path d="M9.5 1.5a5 5 0 0 1 5 5h-5Z" />
-    </svg>
-  ),
 };
 
 // A portfolio card's editor: its plan (two tiles, each its mark, name and what it evens out), then
@@ -2318,10 +2116,10 @@ function PortfolioEditor({
                 <PlanMark plan={p} className="size-4" />
               </span>
               <span className="min-w-0 leading-tight">
-                <span className="block text-sm font-semibold text-slate-900">
+                <span className="block text-sm font-semibold text-ink">
                   Plan {info.letter} · {info.name}
                 </span>
-                <span className="mt-0.5 block text-xs text-slate-500">{info.about}</span>
+                <span className="mt-0.5 block text-xs text-ink-subtle">{info.about}</span>
               </span>
             </button>
           );
@@ -2330,7 +2128,7 @@ function PortfolioEditor({
 
       {/* What any plan can and can't promise. */}
       <p className={`mt-3 flex max-w-3xl items-start gap-2 ${NOTE}`}>
-        <svg aria-hidden viewBox="0 0 16 16" className="mt-0.5 size-3.5 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+        <svg aria-hidden viewBox="0 0 16 16" className="mt-0.5 size-3.5 shrink-0 text-ink-subtle" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
           <circle cx="8" cy="8" r="6.25" />
           <path d="M8 7.25v4" />
           <circle cx="8" cy="4.9" r="0.5" fill="currentColor" stroke="none" />
@@ -2379,12 +2177,12 @@ function CountStepper({
         <button type="button" aria-label={`Fewer: ${label}`} onClick={() => go(-1)} disabled={value <= range.min} className={`${STEP_BUTTON} w-8`}>
           <StepMark plus={false} />
         </button>
-        <RollingValue value={value} text={(n) => String(n)} className="h-8 w-10 border-x border-slate-100 text-xs font-semibold text-slate-900" />
+        <RollingValue value={value} text={(n) => String(n)} className="h-8 w-10 border-x border-line-faint text-xs font-semibold text-ink" />
         <button type="button" aria-label={`More: ${label}`} onClick={() => go(1)} disabled={value >= range.max} className={`${STEP_BUTTON} w-8`}>
           <StepMark plus />
         </button>
       </span>
-      {after && <span className="text-sm text-slate-600">{after}</span>}
+      {after && <span className="text-sm text-ink-muted">{after}</span>}
       <span className="ml-2 inline-flex gap-1.5">
         {(["min", "max"] as const).map((end) => (
           <button
@@ -2470,12 +2268,12 @@ function CakeNotes({ onClose }: { onClose: () => void }) {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.setTimeout(onClose, calm ? 0 : POPUP_OUT_MS);
   };
-  const b = (text: string) => <span className="font-semibold text-slate-900">{text}</span>;
+  const b = (text: string) => <span className="font-semibold text-ink">{text}</span>;
   return (
     <Popup label="Cutting the cake" leaving={leaving} onClose={close} initialFocus={ok} className="w-full max-w-lg p-6">
       <p className={LABEL}>Plan C · Custom</p>
       <p className={`mt-1 ${SECTION_TITLE}`}>Cutting the cake</p>
-      <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-600">
+      <div className="mt-3 space-y-3 text-sm leading-relaxed text-ink-muted">
         <p>
           {b("The cake is the account's whole value.")}{" "}Cutting it into pieces (1 to 24) sets how finely it can be
           shared: 12 pieces, each a twelfth.
@@ -2711,7 +2509,7 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
     return () => document.removeEventListener("pointerdown", away);
   }, [pointed]);
   const dropRing = (spot: CakeSpot) =>
-    dragFrom !== null && over === spot && over !== dragFrom ? "ring-2 ring-slate-900 ring-offset-2" : "";
+    dragFrom !== null && over === spot && over !== dragFrom ? "ring-2 ring-ink ring-offset-2" : "";
 
   return (
     <div className="pt-6">
@@ -2742,9 +2540,9 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
           >
             {/* Its plate, as the holdings' plates are (its rim a ring of black diamonds), then the pieces
                 still on it (the one being dragged lifted out). */}
-            <circle cx="100" cy="100" r="96" className="fill-white stroke-slate-200" strokeWidth="2" />
+            <circle cx="100" cy="100" r="96" className="fill-surface stroke-line" strokeWidth="2" />
             <path d={CAKE_PLATE_DIAMONDS} fill="#111214" className="pointer-events-none" />
-            <circle cx="100" cy="100" r="73" className="pointer-events-none fill-slate-50 stroke-slate-100" strokeWidth="2" />
+            <circle cx="100" cy="100" r="73" className="pointer-events-none fill-surface-sunken stroke-line-faint" strokeWidth="2" />
             {Array.from({ length: slices }, (_, i) => {
               const lifted = dragFrom === "cake" && i === taken;
               if (i < taken || lifted) {
@@ -2780,8 +2578,8 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
               );
             })}
           </svg>
-          <figcaption className="text-xs text-slate-500">
-            Reserve fund · <span className="font-semibold tabular-nums text-slate-900">{left}</span>
+          <figcaption className="text-xs text-ink-subtle">
+            Reserve fund · <span className="font-semibold tabular-nums text-ink">{left}</span>
           </figcaption>
         </figure>
 
@@ -2831,20 +2629,20 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
                 {/* At rest, a row of the ranking: its bookmark on its left edge, its name, its pieces and
                     its share. */}
                 <div
-                  className={`relative flex size-full items-start gap-3 rounded-lg border bg-white pr-3 pl-4 transition-[border-color,box-shadow,padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`relative flex size-full items-start gap-3 rounded-lg border bg-surface pr-3 pl-4 transition-[border-color,box-shadow,padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     fanned ? "pt-[11px]" : "pt-1 shadow-[0_-2px_6px_rgb(15_23_42/0.06)]"
-                  } ${target ? "border-slate-900 shadow-md" : "border-slate-200"} ${open ? "border-slate-900" : ""}`}
+                  } ${target ? "border-ink shadow-md" : "border-line"} ${open ? "border-ink" : ""}`}
                 >
                   <PickRibbon
                     i={i}
                     side="left"
                     className={`-left-2 w-2 transition-[top,height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${fanned ? "top-2.5 h-6" : "top-1 h-4"}`}
                   />
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-700">{pickName(i)}</span>
-                  <span className="text-[11px] tabular-nums text-slate-400">
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-body">{pickName(i)}</span>
+                  <span className="text-[11px] tabular-nums text-ink-faint">
                     {p}/{slices}
                   </span>
-                  <span className={`w-12 text-right text-sm font-semibold tabular-nums ${p ? "text-slate-900" : "text-slate-300"}`}>
+                  <span className={`w-12 text-right text-sm font-semibold tabular-nums ${p ? "text-ink" : "text-ink-ghost"}`}>
                     {pct(p)}
                   </span>
                 </div>
@@ -2864,7 +2662,7 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
                 >
                   <PickRibbon i={i} className={`-top-2 right-4 h-2 w-5 transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} />
                   <div
-                    className={`flex flex-col items-center gap-1 rounded-xl border bg-white px-2 pt-2 pb-2.5 ${target ? "border-slate-900" : "border-slate-200"}`}
+                    className={`flex flex-col items-center gap-1 rounded-xl border bg-surface px-2 pt-2 pb-2.5 ${target ? "border-ink" : "border-line"}`}
                     style={{
                       clipPath: open ? "inset(0px 0px 0px 0px round 12px)" : "inset(calc(50% - 22px) 100% calc(50% - 22px) 0px round 12px)",
                       opacity: open ? 1 : 0,
@@ -2873,7 +2671,7 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
                         : "clip-path 280ms cubic-bezier(0.4, 0, 0.2, 1), opacity 160ms ease-in 120ms, border-color 300ms",
                     }}
                   >
-                  <span className="text-xs font-semibold text-slate-700">{pickName(i)}</span>
+                  <span className="text-xs font-semibold text-ink-body">{pickName(i)}</span>
                   <svg
                     viewBox="0 0 200 200"
                     onPointerDown={startDrag(i)}
@@ -2882,9 +2680,9 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
                     aria-label={`${pickName(i)} of the ${noun}: ${p} of ${slices} pieces`}
                   >
                     {/* A plate as the cake's is: white, its rim a ring of black stars, its well a little greyer. */}
-                    <circle cx="100" cy="100" r="96" className="fill-white stroke-slate-200" strokeWidth="2" />
+                    <circle cx="100" cy="100" r="96" className="fill-surface stroke-line" strokeWidth="2" />
                     <path d={CAKE_PLATE_DIAMONDS} fill="#111214" />
-                    <circle cx="100" cy="100" r="73" className="fill-slate-50 stroke-slate-100" strokeWidth="2" />
+                    <circle cx="100" cy="100" r="73" className="fill-surface-sunken stroke-line-faint" strokeWidth="2" />
                     {Array.from({ length: dragFrom === i ? p - 1 : p }, (_, k) => {
                       const lands = landed?.spot === i && k === p - 1;
                       return (
@@ -2900,8 +2698,8 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
                       );
                     })}
                   </svg>
-                  <span className="text-xs tabular-nums text-slate-600">
-                    <span className="font-semibold text-slate-900">
+                  <span className="text-xs tabular-nums text-ink-muted">
+                    <span className="font-semibold text-ink">
                       {p}/{slices}
                     </span>{" "}
                     · {pct(p)}
@@ -2921,7 +2719,7 @@ function CakeEditor({ needs, noun, onChange }: { needs: BuyNeeds; noun: string; 
                       aria-label={`Give the ${pickName(i).toLowerCase()} a piece`}
                       onClick={() => move("cake", i)}
                       disabled={left === 0}
-                      className={`${STEP_BUTTON} w-8 border-l border-slate-100`}
+                      className={`${STEP_BUTTON} w-8 border-l border-line-faint`}
                     >
                       <StepMark plus />
                     </button>
@@ -2981,15 +2779,15 @@ function Switch({ on, onChange, label, disabled = false }: { on: boolean; onChan
     >
       <span
         aria-hidden
-        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-300 ${on ? "bg-slate-900" : "bg-slate-200"} ${
+        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-300 ${on ? "bg-inverse" : "bg-surface-strong"} ${
           disabled ? "opacity-50" : ""
         }`}
       >
         <span
-          className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform duration-300 ${on ? "translate-x-4" : ""}`}
+          className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-surface shadow transition-transform duration-300 ${on ? "translate-x-4" : ""}`}
         />
       </span>
-      <span className={`${PANEL_TITLE} ${disabled ? "text-slate-400" : ""}`}>{label}</span>
+      <span className={`${PANEL_TITLE} ${disabled ? "text-ink-faint" : ""}`}>{label}</span>
     </button>
   );
 }
@@ -3087,19 +2885,19 @@ function Presets({
                 <TrendPresetMark preset={p} className="size-4" />
               </span>
               <span className="min-w-0 leading-tight">
-                <span className="block text-sm font-semibold text-slate-900">{info.name}</span>
+                <span className="block text-sm font-semibold text-ink">{info.name}</span>
                 {info.first && (
-                  <span className="mt-1 block text-xs text-slate-600">
-                    <span className="font-semibold text-emerald-700">Prefer:</span> {info.first}
+                  <span className="mt-1 block text-xs text-ink-muted">
+                    <span className="font-semibold text-success">Prefer:</span> {info.first}
                   </span>
                 )}
                 {info.last && (
-                  <span className="mt-0.5 block text-xs text-slate-600">
-                    <span className="font-semibold text-amber-600">Last:</span> {info.last}
+                  <span className="mt-0.5 block text-xs text-ink-muted">
+                    <span className="font-semibold text-caution-soft">Last:</span> {info.last}
                   </span>
                 )}
-                <span className={`${info.first ? "mt-0.5" : "mt-1"} block text-xs text-slate-600`}>
-                  <span className="font-semibold text-rose-600">Avoid:</span> {info.avoid}
+                <span className={`${info.first ? "mt-0.5" : "mt-1"} block text-xs text-ink-muted`}>
+                  <span className="font-semibold text-alert-soft">Avoid:</span> {info.avoid}
                 </span>
               </span>
             </button>
@@ -3140,14 +2938,14 @@ function SectionPicker<S extends CardSection>({
               aria-checked={on}
               disabled={taken !== undefined}
               onClick={() => onChange(k)}
-              className={`${optionTile(on)} items-center! disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-60 disabled:grayscale`}
+              className={`${optionTile(on)} items-center! disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:opacity-60 disabled:grayscale`}
             >
               <span className={optionMark(on)}>
                 <Mark className="size-4" />
               </span>
               <span className="min-w-0 leading-tight">
-                <span className="block text-sm font-semibold text-slate-900">{SECTION_NAME[k]}</span>
-                <span className="mt-0.5 block truncate text-xs text-slate-500">
+                <span className="block text-sm font-semibold text-ink">{SECTION_NAME[k]}</span>
+                <span className="mt-0.5 block truncate text-xs text-ink-subtle">
                   {taken ?? "Available"}
                 </span>
               </span>
@@ -3172,7 +2970,7 @@ function TargetSummary({ target, onOpen }: { target: Target | undefined; onOpen:
     </div>
   );
   return (
-    <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+    <div className="mt-2 rounded-xl border border-line bg-surface-sunken/60 p-3">
       <div className="flex items-center gap-3">
         {target?.kind === "etfs" ? (
           // (An ETF's badge, as the Search page shows one.)
@@ -3183,15 +2981,15 @@ function TargetSummary({ target, onOpen }: { target: Target | undefined; onOpen:
             <KindMark kind="ETF" className="size-4" />
           </span>
         ) : (
-          <span className="grid size-8 shrink-0 place-items-center rounded-md bg-slate-900 text-white">
+          <span className="grid size-8 shrink-0 place-items-center rounded-md bg-inverse text-on-inverse">
             <TargetMark className="size-4" />
           </span>
         )}
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-slate-900">
+          <span className="block text-sm font-semibold text-ink">
             {target ? (target.kind === "etfs" ? "ETFs" : "Stocks") : "Any stock or ETF"}
           </span>
-          <span className="block truncate text-xs text-slate-500">{target ? targetText(target) : "No target card"}</span>
+          <span className="block truncate text-xs text-ink-subtle">{target ? targetText(target) : "No target card"}</span>
         </span>
         <button
           type="button"
@@ -3206,7 +3004,7 @@ function TargetSummary({ target, onOpen }: { target: Target | undefined; onOpen:
         </button>
       </div>
       {target && (
-        <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
+        <div className="mt-3 space-y-2 border-t border-line pt-3">
           {target.kind === "etfs" ? (
             row("Holding", <span className={target.holding === "mixed" ? CHIP_ALL : CHIP}>{target.holding === "mixed" ? "Any (mixed)" : ETF_HOLDINGS[target.holding]}</span>)
           ) : (
@@ -3309,15 +3107,15 @@ function KeyLineTable({
     });
   }, [key]);
 
-  const arrow = `grid size-6 place-items-center rounded text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30 ${FOCUS_RING}`;
+  const arrow = `grid size-6 place-items-center rounded text-ink-faint transition-colors hover:bg-surface-muted hover:text-ink disabled:pointer-events-none disabled:opacity-30 ${FOCUS_RING}`;
   return (
-    <div className="mt-2 rounded-xl border border-slate-200">
-      <div className="flex items-center gap-3 border-b border-slate-100 px-3 py-2 text-xs font-medium text-slate-500">
+    <div className="mt-2 rounded-xl border border-line">
+      <div className="flex items-center gap-3 border-b border-line-faint px-3 py-2 text-xs font-medium text-ink-subtle">
         <span className="w-10" />
         <span className="flex-1">Key line</span>
         <span className="w-[8.5rem]" />
       </div>
-      <ol className="divide-y divide-slate-100">
+      <ol className="divide-y divide-line-faint">
         {lines.map(({ line, avoided }, i) => {
           const name = lineName(line);
           const locked = !avoided && !canAvoid(needs, line);
@@ -3355,14 +3153,14 @@ function KeyLineTable({
               }}
               onDragEnd={endDrag}
               className={`relative flex items-center gap-3 px-3 py-2 transition-[background-color,opacity] duration-300 first:rounded-t-xl last:rounded-b-xl ${
-                avoided ? "bg-slate-50" : "bg-white"
+                avoided ? "bg-surface-sunken" : "bg-surface"
               } ${dragging === line.id ? "opacity-40" : ""}`}
             >
               {/* Where the row dragged would go: a line on this row's top edge, or on the last's bottom. */}
               {dragging && !avoided && dropAt !== null && dropAt !== active.indexOf(dragging) && dropAt !== active.indexOf(dragging) + 1 && (dropAt === i || (dropAt === active.length && i === active.length - 1)) && (
                 <span
                   aria-hidden
-                  className={`pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-xs bg-slate-900 ${
+                  className={`pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-xs bg-inverse ${
                     dropAt === i ? "-top-px" : "-bottom-px"
                   }`}
                 />
@@ -3372,13 +3170,13 @@ function KeyLineTable({
                 {avoided ? (
                   <span className="w-5" />
                 ) : (
-                  <span aria-hidden className="grid h-6 w-5 cursor-grab place-items-center text-slate-300 hover:text-slate-600 active:cursor-grabbing">
+                  <span aria-hidden className="grid h-6 w-5 cursor-grab place-items-center text-ink-ghost hover:text-ink-muted active:cursor-grabbing">
                     <svg viewBox="0 0 10 16" className="h-3.5 w-2.5" fill="currentColor">
                       {[3, 8, 13].flatMap((y) => [<circle key={`a${y}`} cx="2.5" cy={y} r="1.3" />, <circle key={`b${y}`} cx="7.5" cy={y} r="1.3" />])}
                     </svg>
                   </span>
                 )}
-                <span className="w-4 text-right text-xs tabular-nums text-slate-500">{avoided ? "" : i + 1}</span>
+                <span className="w-4 text-right text-xs tabular-nums text-ink-subtle">{avoided ? "" : i + 1}</span>
               </span>
               <span className="flex min-w-0 flex-1 items-center gap-2.5">
                 <KeyLineMark line={line} avoided={avoided} />
@@ -3388,8 +3186,8 @@ function KeyLineTable({
                   onClick={() => onAbout(line)}
                   className={`rounded-sm text-left text-sm font-semibold transition-colors duration-300 ${FOCUS_RING} ${
                     avoided
-                      ? "text-slate-400 line-through decoration-slate-300"
-                      : "text-slate-900 underline decoration-transparent decoration-dotted underline-offset-4 hover:decoration-slate-400"
+                      ? "text-ink-faint line-through decoration-line-strong"
+                      : "text-ink underline decoration-transparent decoration-dotted underline-offset-4 hover:decoration-line-heavy"
                   }`}
                 >
                   {name}
@@ -3468,7 +3266,7 @@ function KeyLineNotes({
       calm ? 0 : POPUP_OUT_MS,
     );
   };
-  const b = (text: string) => <span className="font-semibold text-slate-900">{text}</span>;
+  const b = (text: string) => <span className="font-semibold text-ink">{text}</span>;
   const name = lineName(line);
   const level = LEVEL_NAME[line.level]?.toLowerCase();
   return (
@@ -3484,7 +3282,7 @@ function KeyLineNotes({
         <KeyLineMark line={line} className="size-9" />
         <p className={SECTION_TITLE}>{name}</p>
       </div>
-      <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-600">
+      <div className="mt-3 space-y-3 text-sm leading-relaxed text-ink-muted">
         {isTrendGroup(line.group) ? (
           <>
             <p>
@@ -3584,10 +3382,10 @@ function TermsNow({
   const cell = "px-2.5 py-2 align-top text-xs";
   return (
     <div>
-      <p className="font-semibold text-slate-900">The terms, as set now</p>
-      <div className="mt-1.5 overflow-hidden rounded-lg border border-slate-200">
+      <p className="font-semibold text-ink">The terms, as set now</p>
+      <div className="mt-1.5 overflow-hidden rounded-lg border border-line">
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="bg-surface-sunken">
             <tr>
               <th className={head}>Term</th>
               <th className={head}>{source === "price" ? "Looks back" : "Compares"}</th>
@@ -3601,30 +3399,30 @@ function TermsNow({
               )}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-line-faint">
             {TERMS.map((term) => {
               const m = risk[source][term];
               const f = figuresOf(m);
               const range = `${pct(f.steady.down)} to ${pct(f.steady.up)}`;
               return (
                 <tr key={term}>
-                  <th scope="row" className={`${cell} text-left font-semibold whitespace-nowrap text-slate-900`}>
+                  <th scope="row" className={`${cell} text-left font-semibold whitespace-nowrap text-ink`}>
                     {TERM_LABEL[term].replace(" term", "")}
                   </th>
-                  <td className={`${cell} text-slate-600`}>
+                  <td className={`${cell} text-ink-muted`}>
                     {source === "price" ? lengthText(term, m.days ?? TERM_DAYS[term].standard) : DIVIDEND_COMPARES[term]}
                   </td>
                   {source === "price" ? (
                     <>
-                      {etfs && <td className={`${cell} whitespace-nowrap text-slate-600`}>{range}</td>}
+                      {etfs && <td className={`${cell} whitespace-nowrap text-ink-muted`}>{range}</td>}
                       {stocks && (
-                        <td className={`${cell} text-slate-600`}>
+                        <td className={`${cell} text-ink-muted`}>
                           Within {(m.market ?? MARKET_LINE.standard).toFixed(1)}× the market&apos;s swing
                         </td>
                       )}
                     </>
                   ) : (
-                    <td className={`${cell} whitespace-nowrap text-slate-600`}>{range}</td>
+                    <td className={`${cell} whitespace-nowrap text-ink-muted`}>{range}</td>
                   )}
                 </tr>
               );
@@ -3632,7 +3430,7 @@ function TermsNow({
           </tbody>
         </table>
       </div>
-      <p className="mt-1.5 text-xs text-slate-500">
+      <p className="mt-1.5 text-xs text-ink-subtle">
         {source === "price"
           ? "Stable: its volatility over the term (the standard deviation of its returns, as the CSA measures a fund's) was within that; the narrower side counts. A steady climb or fall isn't volatility."
           : "Stable: the change stayed within that."}
@@ -3680,7 +3478,7 @@ function targetText(t: Target) {
 }
 
 // An answer's line, and a pair of answers that can't both hold, boxed together with a word on how.
-const ANSWER_ROW = "flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm text-slate-600";
+const ANSWER_ROW = "flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm text-ink-muted";
 // (`linked`: its rows share their figures: a link on the line between them. `reset`: its way back
 // to the standard, at the end of its heading.)
 function AnswerGroup({
@@ -3704,12 +3502,12 @@ function AnswerGroup({
         <span className="ml-auto">{reset}</span>
       </div>
       <div className="relative mt-1.5">
-        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">{children}</ul>
+        <ul className="divide-y divide-line-faint rounded-xl border border-line">{children}</ul>
         {/* Linked: the link on the line between its two rows, under their tags. */}
         {linked && (
           <span
             aria-hidden
-            className="pointer-events-none absolute left-[3.6rem] top-1/2 grid size-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-sm bg-white text-slate-500 ring-1 ring-slate-300"
+            className="pointer-events-none absolute left-[3.6rem] top-1/2 grid size-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-sm bg-surface text-ink-subtle ring-1 ring-line-strong"
           >
             <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
               <path d="M6.5 9.5 9.5 6.5M7 4.5l1.2-1.2a2.5 2.5 0 0 1 3.5 3.5L10.5 8M9 11.5l-1.2 1.2a2.5 2.5 0 0 1-3.5-3.5L5.5 8" />
@@ -3838,7 +3636,7 @@ function SignedFigure({
         aria-label={`${d > 0 ? "Raise" : "Lower"} ${label} by ${range.big}`}
         onClick={() => onChange(Math.min(max, Math.max(min, Math.round((value + d * range.big!) * 10) / 10)))}
         disabled={d < 0 ? value <= min : value >= max}
-        className={`${STEP_BUTTON} whitespace-nowrap bg-slate-50 px-2 text-[11px] font-semibold ${d < 0 ? "border-r" : "border-l"} border-slate-100`}
+        className={`${STEP_BUTTON} whitespace-nowrap bg-surface-sunken px-2 text-[11px] font-semibold ${d < 0 ? "border-r" : "border-l"} border-line-faint`}
       >
         {d > 0 ? "+" : "\u2212"}
         {range.big}%
@@ -3853,7 +3651,7 @@ function SignedFigure({
       <RollingValue
         value={value}
         text={shown}
-        className={`h-8 w-14 border-x border-slate-100 text-xs font-semibold ${sign > 0 ? "text-emerald-700" : "text-red-700"}`}
+        className={`h-8 w-14 border-x border-line-faint text-xs font-semibold ${sign > 0 ? "text-success" : "text-negative-strong"}`}
       />
       <button type="button" aria-label={`Raise ${label}`} onClick={() => go(1)} disabled={value + step > max} className={`${STEP_BUTTON} w-8`}>
         <StepMark plus />
@@ -3875,7 +3673,7 @@ function MarketFigure({ value, label, onChange }: { value: number; label: string
       <button type="button" aria-label={`Lower ${label}`} onClick={() => go(-1)} disabled={value <= MARKET_LINE.min} className={`${STEP_BUTTON} w-8`}>
         <StepMark plus={false} />
       </button>
-      <RollingValue value={value} text={(n) => `${n.toFixed(1)}\u00d7`} className="h-8 w-14 border-x border-slate-100 text-xs font-semibold text-slate-900" />
+      <RollingValue value={value} text={(n) => `${n.toFixed(1)}\u00d7`} className="h-8 w-14 border-x border-line-faint text-xs font-semibold text-ink" />
       <button type="button" aria-label={`Raise ${label}`} onClick={() => go(1)} disabled={value >= MARKET_LINE.max} className={`${STEP_BUTTON} w-8`}>
         <StepMark plus />
       </button>
@@ -3887,11 +3685,11 @@ function MarketFigure({ value, label, onChange }: { value: number; label: string
 // fall): in a plain box, signed and coloured as the steppers' are, rolling as it changes.
 function ShownFigure({ value, sign }: { value: number; sign: 1 | -1 }) {
   return (
-    <span className="inline-flex rounded-lg border border-dashed border-slate-200 bg-slate-50">
+    <span className="inline-flex rounded-lg border border-dashed border-line bg-surface-sunken">
       <RollingValue
         value={value}
         text={(n) => `${n > 0 ? `+${n}` : `−${Math.abs(n)}`}%`}
-        className={`h-8 w-14 text-xs font-semibold ${sign > 0 ? "text-emerald-700" : "text-red-700"}`}
+        className={`h-8 w-14 text-xs font-semibold ${sign > 0 ? "text-success" : "text-negative-strong"}`}
       />
     </span>
   );
@@ -3914,8 +3712,8 @@ function DaysStepper({ term, value, onChange }: { term: Term; value: number; onC
         aria-label={`${d > 0 ? "Add" : "Take off"} a ${week ? "week (5 trading days)" : "trading day"}`}
         onClick={() => go(d)}
         disabled={off}
-        className={`${STEP_BUTTON} whitespace-nowrap px-2 text-[11px] font-semibold ${d < 0 ? "border-r" : "border-l"} border-slate-100 ${
-          week ? "bg-slate-50" : ""
+        className={`${STEP_BUTTON} whitespace-nowrap px-2 text-[11px] font-semibold ${d < 0 ? "border-r" : "border-l"} border-line-faint ${
+          week ? "bg-surface-sunken" : ""
         }`}
       >
         {label}
@@ -3926,7 +3724,7 @@ function DaysStepper({ term, value, onChange }: { term: Term; value: number; onC
     <span role="group" aria-label={`${TERM_LABEL[term]}, in trading days`} className={STEPPER}>
       {step(-5)}
       {step(-1)}
-      <RollingValue value={value} text={(n) => `${n.toLocaleString("en-CA")} trading days`} className="h-8 w-32 text-xs font-semibold text-slate-900" />
+      <RollingValue value={value} text={(n) => `${n.toLocaleString("en-CA")} trading days`} className="h-8 w-32 text-xs font-semibold text-ink" />
       {step(1)}
       {step(5)}
     </span>
@@ -3968,7 +3766,7 @@ function PresetMenu({
 // A preset's mark in the menu: a small calendar, in a round tile.
 function PresetMark() {
   return (
-    <span className="grid size-5 shrink-0 place-items-center rounded-sm bg-slate-100 text-slate-600">
+    <span className="grid size-5 shrink-0 place-items-center rounded-sm bg-surface-muted text-ink-muted">
       <svg aria-hidden viewBox="0 0 12 12" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
         <rect x="1.75" y="2.5" width="8.5" height="7.5" rx="1.5" />
         <path d="M1.75 5h8.5M4 1.5v2M8 1.5v2" />
@@ -3992,7 +3790,7 @@ function InfoButton({ onClick, text = "Default" }: { onClick: () => void; text?:
         <path d="M6.3 6.3a1.8 1.8 0 1 1 2.5 1.65c-.5.22-.8.6-.8 1.15v.4" />
         <circle cx="8" cy="11.4" r="0.45" fill="currentColor" />
       </svg>
-      <span className="underline decoration-slate-300 underline-offset-4 group-hover:decoration-slate-900">{text}</span>
+      <span className="underline decoration-line-strong underline-offset-4 group-hover:decoration-ink">{text}</span>
     </button>
   );
 }
@@ -4029,7 +3827,7 @@ function StandardNotes({
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.setTimeout(onClose, calm ? 0 : POPUP_OUT_MS);
   };
-  const b = (text: string) => <span className="font-semibold text-slate-900">{text}</span>;
+  const b = (text: string) => <span className="font-semibold text-ink">{text}</span>;
   const notes: Record<Section, React.ReactNode> = {
     // (The length: only the term it was opened from.)
     length: {
@@ -4241,7 +4039,7 @@ function StandardNotes({
       <p className={`mt-1 ${SECTION_TITLE}`}>
         {section === "length" ? `How long the ${TERM_LABEL[term].toLowerCase()} is` : SECTION_TITLE_TEXT[section]}
       </p>
-      <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-600">
+      <div className="mt-3 space-y-3 text-sm leading-relaxed text-ink-muted">
         {section === "movement" && companies && measure === "price" ? (
           <>
             <p>
@@ -4297,7 +4095,7 @@ const LEVEL_ICON = (
 );
 const ANSWER_LOOK: Record<AnswerWord, { tag: string; badge: string; icon: React.ReactNode }> = {
   Rise: {
-    tag: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+    tag: "bg-success-tint text-success-strong ring-success-edge",
     badge: "bg-emerald-600 text-white",
     icon: (
       <>
@@ -4315,7 +4113,7 @@ const ANSWER_LOOK: Record<AnswerWord, { tag: string; badge: string; icon: React.
     ),
   },
   Fall: {
-    tag: "bg-red-50 text-red-800 ring-red-200",
+    tag: "bg-negative-tint text-negative-deep ring-negative-edge",
     badge: "bg-red-600 text-white",
     icon: (
       <>
@@ -4333,13 +4131,13 @@ const ANSWER_LOOK: Record<AnswerWord, { tag: string; badge: string; icon: React.
     ),
   },
   Fluctuate: {
-    tag: "bg-slate-50 text-slate-900 ring-slate-300",
-    badge: "bg-slate-900 text-white",
+    tag: "bg-surface-sunken text-ink ring-line-strong",
+    badge: "bg-inverse text-on-inverse",
     icon: <path d="M1.75 8c1.1-3.4 2.4-3.4 3.5 0s2.4 3.4 3.5 0 2.4-3.4 3.5 0 1.3 1.7 2 1.7" />,
   },
   Stable: {
-    tag: "bg-slate-50 text-slate-900 ring-slate-300",
-    badge: "bg-slate-900 text-white",
+    tag: "bg-surface-sunken text-ink ring-line-strong",
+    badge: "bg-inverse text-on-inverse",
     icon: (
       <>
         {/* A balance scale: post and base, a level beam, a pan hung from each end. */}
@@ -4368,172 +4166,6 @@ function Answer({ word, level = false }: { word: AnswerWord; level?: boolean }) 
     </span>
   );
 }
-// A risk monitor's mark: a jagged line, swinging up and down, drawn in as its card appears and again
-// as it is pointed at (.mark-draw).
-function RiskMark({ className = "" }: { className?: string }) {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path className="mark-draw" pathLength={1} d="M2 13h3l2.5-7 4 13 3-9 2 5H22" />
-    </svg>
-  );
-}
-
-// A trend monitor's mark: a line rising across, drawn in, then its arrowhead pops on (.mark-draw,
-// .mark-pop), as its card appears and again as it is pointed at.
-function TrendMark({ className = "" }: { className?: string }) {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path className="mark-draw" pathLength={1} d="M3 17l6-6 4 4 8-8" />
-      <path className="mark-pop" d="M15 7h6v6" />
-    </svg>
-  );
-}
-
-// A target's mark: a bullseye, two rings round a dot. The rings open out one after the other and the
-// dot lands in the middle, as its card appears and again as it is pointed at (.mark-ring,
-// .mark-pop).
-function TargetMark({ className = "" }: { className?: string }) {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2">
-      <circle className="mark-ring" style={{ "--i": 1 } as React.CSSProperties} cx="12" cy="12" r="9" />
-      <circle className="mark-ring" style={{ "--i": 0 } as React.CSSProperties} cx="12" cy="12" r="5" />
-      <circle className="mark-pop" cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-// Each action's mark on its card: shares bought into or sold out of a box, a coin for an
-// amount, a calendar for the month's money, a jar for the pot, an arrow across to another fund,
-// a forking arrow for sending part elsewhere, a pause, a stop sign.
-const ACTION_MARKS: Record<Action, (props: { className?: string }) => React.ReactNode> = {
-  buy: BuyMark,
-  sell: SellMark,
-  buyAmount: AmountMark,
-  buyMonthly: MonthMark,
-  buyPot: PotMark,
-  spread: StartFlagMark,
-  move: MoveMark,
-  split: SplitMark,
-  pause: PauseMark,
-  stop: StopMark,
-};
-function ActionMark({ action }: { action: Action }) {
-  const Mark = ACTION_MARKS[action];
-  return <Mark className="size-4" />;
-}
-
-// What a card's corners show (its "rank"), and the tag in its middle.
-function rankText(r: Rule) {
-  const a = actionOf(r);
-  if (a === "buy" || a === "sell") return wholeShares(r.shares) ? Number(r.shares).toLocaleString("en-CA") : "?";
-  if (!actionDone(r)) return "?";
-  if (a === "buyAmount") return `$${Number(r.amount).toLocaleString("en-CA", { notation: "compact" })}`;
-  if (a === "move" || a === "split") return `${Number(r.amount)}%`;
-  if (a === "pause") return `${Number(r.amount)}m`;
-  if (a === "buyMonthly") return "M";
-  if (a === "buyPot") return "P";
-  if (a === "spread") return "";
-  return "×";
-}
-const TAG_WORD: Record<Action, string> = {
-  buy: "buy",
-  sell: "sell",
-  buyAmount: "buy",
-  buyMonthly: "buy",
-  buyPot: "buy",
-  spread: "start",
-  move: "move",
-  split: "split",
-  pause: "pause",
-  stop: "stop",
-};
-const buying = (a: Action) =>
-  a === "buy" || a === "buyAmount" || a === "buyMonthly" || a === "buyPot" || a === "spread" || a === "split";
-
-// A rule's card, face up, as the Sandbox's cards are: white, edged in its deck's colour, the
-// shares it trades in two corners (its "rank") over its suit (a fish or clover, as the chosen back has); in its middle the
-// mark of what it does, whether it buys or sells, its name, and how many conditions it has (or that it
-// is unfinished). Being edited, it stands proud, ringed and tagged "Editing".
-export function RuleCardFace({
-  rule,
-  n,
-  color,
-  on,
-  tag = "Editing",
-}: {
-  rule: Rule;
-  n: number;
-  color: string;
-  on: boolean;
-  tag?: string;
-}) {
-  const rank = rankText(rule);
-  const action = actionOf(rule);
-  const corner = (flip?: boolean) => (
-    <span
-      className={`absolute flex flex-col items-center leading-none ${flip ? "bottom-1.5 right-1.5 rotate-180" : "left-1.5 top-1.5"}`}
-    >
-      <span className="text-base font-bold tabular-nums text-slate-900">{rank}</span>
-      <Suit color={color} />
-    </span>
-  );
-  const count = rule.conditions.length;
-  return (
-    <span
-      className={`relative block size-full rounded-xl transition-[box-shadow,translate] duration-500 ease-[cubic-bezier(0.3,1.25,0.5,1)] ${
-        on ? "-translate-y-2 shadow-xl ring-2 ring-slate-900 ring-offset-2" : ""
-      }`}
-    >
-      <span
-        className="absolute inset-0 rounded-xl border-[2.5px] bg-white shadow-md transition-[border-color] duration-500 ease-[ease]"
-        style={{ borderColor: color }}
-      >
-        {corner()}
-        {corner(true)}
-        <span className="flex size-full flex-col items-center justify-center gap-1 px-5 text-center">
-          {/* What it does: an arrow dropping into a box to buy, rising out of it to sell (as the
-              Sandbox's buy and sell buttons have), moving as the card is pointed at. */}
-          <span
-            className="grid size-7 place-items-center rounded-lg text-white ring-1 ring-black/5 transition-[background-color] duration-500 ease-[ease]"
-            style={{ backgroundColor: color }}
-          >
-            <ActionMark action={action} />
-          </span>
-          <span
-            className={`${TAG_SHAPE} ${
-              buying(action) ? "bg-slate-900 text-white" : "border border-slate-900 text-slate-900"
-            }`}
-          >
-            {TAG_WORD[action]}
-          </span>
-          <span className="line-clamp-2 w-full text-[11px] font-semibold leading-tight text-slate-800">
-            {ruleName(rule, n)}
-          </span>
-          <span
-            className={`text-[10px] leading-snug ${complete(rule) ? "text-slate-500" : "italic text-slate-400"}`}
-          >
-            {!complete(rule)
-              ? "Unfinished"
-              : count === 0
-                ? rule.check === "once"
-                  ? "Once"
-                  : `Every ${rule.check && rule.check !== "day" ? rule.check : "day"}`
-                : `${rule.match === "any" && count > 1 ? "Any of " : ""}${count} ${count === 1 ? "condition" : "conditions"}`}
-          </span>
-        </span>
-      </span>
-      {/* Being edited: tagged on its top edge, as the Sandbox's card being traded is. */}
-      <span
-        aria-hidden
-        className={`pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 ${TAG} shadow transition-[opacity,scale] duration-(--fade) ease-[cubic-bezier(0.3,1.25,0.5,1)] ${
-          on ? "scale-100 opacity-100" : "scale-75 opacity-0"
-        }`}
-      >
-        {tag}
-      </span>
-    </span>
-  );
-}
 
 // A dashed space the size of a deck, for adding one, its words under it as a deck's name is.
 function NewDeckTile({ label, onClick }: { label: string; onClick: () => void }) {
@@ -4544,12 +4176,12 @@ function NewDeckTile({ label, onClick }: { label: string; onClick: () => void })
       className="deck-pile group flex w-36 flex-col items-center gap-2 focus-visible:outline-none"
     >
       <span
-        className={`${CARD_SLOT} transition group-hover:border-slate-500 group-hover:text-slate-700 group-focus-visible:border-slate-900`}
+        className={`${CARD_SLOT} transition group-hover:border-line-heavier group-hover:text-ink-body group-focus-visible:border-ink`}
         style={{ width: DECK_W, height: DECK_H }}
       >
         <PlusMark className="size-5" />
       </span>
-      <span className="text-xs font-semibold text-slate-500 group-hover:text-slate-900">{label}</span>
+      <span className="text-xs font-semibold text-ink-subtle group-hover:text-ink">{label}</span>
     </button>
   );
 }

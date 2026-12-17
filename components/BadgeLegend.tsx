@@ -16,15 +16,15 @@ export function Tip({ title, sub, children }: { title: string; sub?: string; chi
   return (
     <span
       role="tooltip"
-      className="pointer-events-none absolute left-0 top-full z-30 mt-2 w-64 max-w-[80vw] translate-y-1 rounded-lg border border-slate-200 bg-white p-3 text-left font-normal opacity-0 shadow-lg shadow-slate-300/50 transition duration-200 ease-out group-hover/tip:translate-y-0 group-hover/tip:opacity-100 group-focus-visible/tip:translate-y-0 group-focus-visible/tip:opacity-100"
+      className="pointer-events-none absolute left-0 top-full z-30 mt-2 w-64 max-w-[80vw] translate-y-1 rounded-lg border border-line bg-surface p-3 text-left font-normal opacity-0 shadow-lg shadow-line-strong/50 transition duration-200 ease-out group-hover/tip:translate-y-0 group-hover/tip:opacity-100 group-focus-visible/tip:translate-y-0 group-focus-visible/tip:opacity-100"
     >
       <span
         aria-hidden
-        className="absolute -top-[5.5px] left-5 size-2.5 rotate-45 border-l border-t border-slate-200 bg-white"
+        className="absolute -top-[5.5px] left-5 size-2.5 rotate-45 border-l border-t border-line bg-surface"
       />
-      <span className="block text-sm font-semibold text-slate-900">{title}</span>
-      {sub && <span className="mt-0.5 block text-xs font-medium text-slate-700">{sub}</span>}
-      {children && <span className="mt-1.5 block text-xs leading-relaxed text-slate-600">{children}</span>}
+      <span className="block text-sm font-semibold text-ink">{title}</span>
+      {sub && <span className="mt-0.5 block text-xs font-medium text-ink-body">{sub}</span>}
+      {children && <span className="mt-1.5 block text-xs leading-relaxed text-ink-muted">{children}</span>}
     </span>
   );
 }
@@ -48,7 +48,7 @@ export default function BadgeLegend({
   colour,
   startOpen = true,
   highlight = true,
-  className = "mt-8 border-t border-slate-200 pt-6",
+  className = "mt-8 border-t border-line pt-6",
   popup = false,
 }: {
   sector?: string | null;
@@ -102,11 +102,11 @@ export default function BadgeLegend({
         </div>
       )}
       {/* What a badge is, always in view, folded or not. */}
-      <p className={`${popup ? "" : "mt-1"} text-sm text-slate-600`}>
+      <p className={`${popup ? "" : "mt-1"} text-sm text-ink-muted`}>
         {"Each icon combines two classifications: its "}
-        <span className="font-semibold text-slate-900">colour</span>
+        <span className="font-semibold text-ink">colour</span>
         {" shows the NAICS industry group, and its "}
-        <span className="font-semibold text-slate-900">symbol</span>
+        <span className="font-semibold text-ink">symbol</span>
         {" the sector, as reported by Yahoo Finance. The two may differ; an IT-services firm, for example, is classed under professional services in NAICS."}
       </p>
       {/* Folded, a line saying there is more, which opens it: it unfolds as the legend folds
@@ -125,7 +125,7 @@ export default function BadgeLegend({
               {NAICS_GROUPS.slice(0, 3).map((g) => (
                 <span
                   key={g.code}
-                  className="size-3 rounded-full ring-2 ring-white"
+                  className="size-3 rounded-full ring-2 ring-surface"
                   style={{ background: g.color }}
                 />
               ))}
@@ -155,10 +155,10 @@ export default function BadgeLegend({
                 <li
                   key={g.code}
                   tabIndex={0}
-                  className={`group/tip naics-row legend-row legend-tile relative flex outline-none hover:z-20 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-slate-300 items-center gap-2 rounded-md px-2 py-1 text-xs transition ${
+                  className={`group/tip naics-row legend-row legend-tile relative flex outline-none hover:z-20 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-line-strong items-center gap-2 rounded-md px-2 py-1 text-xs transition ${
                     mine
-                      ? "bg-white font-semibold text-slate-900 shadow-md shadow-slate-900/10 ring-1 ring-slate-900"
-                      : "text-slate-600 hover:bg-white"
+                      ? "bg-surface font-semibold text-ink shadow-md shadow-black/10 ring-1 ring-ink"
+                      : "text-ink-muted hover:bg-surface"
                   }`}
                   style={d(i)}
                 >
@@ -167,7 +167,7 @@ export default function BadgeLegend({
                     className={`naics-swatch size-3.5 shrink-0 rounded-full ${mine ? "legend-pop" : ""}`}
                     style={{ background: g.color, ["--swatch" as string]: g.color }}
                   />
-                  <span className="tabular-nums font-medium text-slate-900">{g.code.replace("-", "–")}</span>
+                  <span className="tabular-nums font-medium text-ink">{g.code.replace("-", "–")}</span>
                   <span className="min-w-0 truncate">{g.name}</span>
                   <Tip
                     title={g.name}
@@ -178,7 +178,7 @@ export default function BadgeLegend({
             })}
           </ul>
           {!naics && kind === "Currency" && (
-            <p className="legend-row mt-2 text-xs text-slate-500">
+            <p className="legend-row mt-2 text-xs text-ink-subtle">
               An exchange rate has no NAICS group: its icon is white with a black outline.
             </p>
           )}
@@ -193,17 +193,17 @@ export default function BadgeLegend({
                 <li
                   key={k.kind}
                   tabIndex={0}
-                  className={`group/tip kind-hover legend-row legend-tile relative flex outline-none hover:z-20 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-slate-300 items-center gap-2 rounded-lg border px-2 py-1.5 transition ${
+                  className={`group/tip kind-hover legend-row legend-tile relative flex outline-none hover:z-20 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-line-strong items-center gap-2 rounded-lg border px-2 py-1.5 transition ${
                     mine
-                      ? "border-slate-900 bg-white shadow-md shadow-slate-900/10"
-                      : "border-transparent hover:border-slate-200 hover:bg-white"
+                      ? "border-ink bg-surface shadow-md shadow-black/10"
+                      : "border-transparent hover:border-line hover:bg-surface"
                   }`}
                   style={d(NAICS_GROUPS.length + i)}
                 >
                   <span
                     className={`kind-badge grid size-7 shrink-0 place-items-center rounded-full ${
-                      mine ? "" : "bg-slate-100 text-slate-700"
-                    } ${mine && look.ring ? "ring-[1.5px] ring-inset ring-slate-900" : ""}`}
+                      mine ? "" : "bg-surface-muted text-ink-body"
+                    } ${mine && look.ring ? "ring-[1.5px] ring-inset ring-ink" : ""}`}
                     style={
                       mine
                         ? { background: look.background, color: look.color, ["--badge" as string]: look.glow }
@@ -213,8 +213,8 @@ export default function BadgeLegend({
                     <KindMark kind={k.kind} className="size-4" />
                   </span>
                   <span className="min-w-0 leading-tight">
-                    <span className="block text-xs font-semibold text-slate-900">{k.label}</span>
-                    <span className="block truncate text-[11px] text-slate-500">{k.from}</span>
+                    <span className="block text-xs font-semibold text-ink">{k.label}</span>
+                    <span className="block truncate text-[11px] text-ink-subtle">{k.from}</span>
                   </span>
                   <Tip title={k.label} sub={`Yahoo sector: ${k.from}`}>
                     {k.about}

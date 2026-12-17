@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import DeckBack from "@/components/DeckBack";
-import { paletteColor } from "@/components/EtfBreakdown";
+import { paletteColor } from "@/lib/palette";
 import { DECK_BACKS, type DeckBackName } from "@/lib/deckBack";
 import { TAG } from "@/lib/ui";
 
@@ -41,8 +41,8 @@ export default function DeckBackPicker({
           >
             <span className="relative block h-[150px] w-[116px]">
               <span
-                className={`absolute inset-0 rounded-xl transition-[translate,rotate,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:group-hover:-translate-y-1.5 motion-safe:group-hover:-rotate-2 group-focus-visible:ring-2 group-focus-visible:ring-slate-400 group-focus-visible:ring-offset-2 ${
-                  on ? "ring-2 ring-slate-900 ring-offset-2" : ""
+                className={`absolute inset-0 rounded-xl transition-[translate,rotate,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:group-hover:-translate-y-1.5 motion-safe:group-hover:-rotate-2 group-focus-visible:ring-2 group-focus-visible:ring-line-heavy group-focus-visible:ring-offset-2 ${
+                  on ? "ring-2 ring-ink ring-offset-2" : ""
                 }`}
               >
                 <DeckBack color={value === "classic" ? classicColor : paletteColor("red")} design={value} />
@@ -56,7 +56,7 @@ export default function DeckBackPicker({
                 In use
               </span>
             </span>
-            <span className={`text-sm ${on ? "font-semibold text-slate-900" : "text-slate-600"}`}>
+            <span className={`text-sm ${on ? "font-semibold text-ink" : "text-ink-muted"}`}>
               {label}
             </span>
           </button>

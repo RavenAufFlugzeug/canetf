@@ -108,7 +108,7 @@ export function AliasName({
         }}
         // (Its padding and border pulled back out of the line, so it takes the name's height and
         // nothing below it moves.)
-        className={`text-fade-in -my-[3px] w-full min-w-0 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-slate-900 outline-none focus:border-slate-500 ${className}`}
+        className={`text-fade-in -my-[3px] w-full min-w-0 rounded-md border border-line-strong bg-surface px-1.5 py-0.5 text-ink outline-none focus:border-line-heavier ${className}`}
       />
     );
   }
@@ -136,7 +136,7 @@ export function AliasName({
             setEditing(true);
           }
         }}
-        className={`group/pen inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-sm border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-500 shadow-sm transition hover:border-slate-400 hover:text-slate-900 ${FOCUS_RING}`}
+        className={`group/pen inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-sm border border-line bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink-subtle shadow-sm transition hover:border-line-heavy hover:text-ink ${FOCUS_RING}`}
       >
         <svg
           aria-hidden

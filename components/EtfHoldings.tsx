@@ -54,12 +54,12 @@ export default function EtfHoldings({
 
   if (data === "loading")
     return (
-      <p className="flex items-center gap-2 text-xs text-slate-500">
+      <p className="flex items-center gap-2 text-xs text-ink-subtle">
         <DiamondLoader className="size-3" />
         Looking inside the fund…
       </p>
     );
-  if (!data) return <p className="text-xs text-slate-500">No list of what this fund holds is on record.</p>;
+  if (!data) return <p className="text-xs text-ink-subtle">No list of what this fund holds is on record.</p>;
 
   // The fund and its holdings, as the map's tree: no tickers, the hidden names as labels, and
   // only what each holding is (its sector and industry) and where it is from (its country, for
@@ -138,7 +138,7 @@ export default function EtfHoldings({
   return (
     <div className="text-fade-in">
       {/* Plainly: these are the holdings today, not as they were over the test. */}
-      <p className="flex items-start gap-2 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700 ring-1 ring-slate-200">
+      <p className="flex items-start gap-2 rounded-lg bg-surface-muted px-2.5 py-1.5 text-xs text-ink-body ring-1 ring-line">
         <svg
           aria-hidden
           viewBox="0 0 16 16"
@@ -152,7 +152,7 @@ export default function EtfHoldings({
           <path d="M8 7.2v3.6M8 5.1v.1" />
         </svg>
         <span>
-          <span className="font-semibold text-slate-900">
+          <span className="font-semibold text-ink">
             Holdings shown are current, not as of the test period.
           </span>{" "}
           {`Yahoo Finance publishes only a fund's latest holdings, so its composition between Day 1 and Day ${day} may have differed. Prices reflect the test period.`}
@@ -226,7 +226,7 @@ function HoldingChart({
         <div className="min-w-0 flex-1">
           <p className={`${LABEL}`}>Held by the fund</p>
           <p className={SECTION_TITLE}>{holding.name}</p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-ink-subtle">
             {`${pct(holding.weight)} of the fund · not one of your picks, so it can't be traded here`}
           </p>
         </div>
@@ -234,7 +234,7 @@ function HoldingChart({
       </div>
       <div className="min-h-64">
         {chart === "loading" ? (
-          <p className="mt-6 flex items-center gap-2 text-sm text-slate-500">
+          <p className="mt-6 flex items-center gap-2 text-sm text-ink-subtle">
             <DiamondLoader className="size-3.5" />
             Loading its prices…
           </p>
@@ -250,7 +250,7 @@ function HoldingChart({
             />
           </div>
         ) : (
-          <p className="mt-6 text-sm text-slate-500">
+          <p className="mt-6 text-sm text-ink-subtle">
             {
               "No prices on record for it over your test's days: it may not have been trading yet (the holdings shown are today's)."
             }

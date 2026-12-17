@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useSwapChanged } from "@/components/SandboxSwap";
 import SlideTabs from "@/components/SlideTabs";
-import { squarify, textWidth, type Box } from "@/components/EtfBreakdown";
+import { squarify, textWidth, type Box } from "@/lib/treemap";
 import type { PickCard } from "@/components/PickCards";
 
 const W = 560; // the chart's width and height, in its own units (it scales to fit)
@@ -107,9 +107,9 @@ export default function SetComposition({ cards }: { cards: PickCard[] }) {
       : "";
 
   return (
-    <div className="rise-in mt-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="rise-in mt-4 rounded-xl border border-line bg-surface p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-slate-900">Composition</p>
+        <p className="text-sm font-semibold text-ink">Composition</p>
         {/* Sizing by market value or by count, its pill sliding as the charts' range tabs'. */}
         <SlideTabs label="Size boxes by" options={MODES} value={mode} onChange={setMode} />
       </div>
@@ -158,7 +158,7 @@ export default function SetComposition({ cards }: { cards: PickCard[] }) {
                       rx={4}
                       className="set-rect pointer-events-none"
                       fill="none"
-                      stroke="#0f172a"
+                      stroke="var(--theme-ink)"
                       strokeWidth={2}
                       style={{ x: x + 1, y: y + 1, width: Math.max(w - 2, 0), height: Math.max(h - 2, 0) }}
                     />
@@ -186,7 +186,7 @@ export default function SetComposition({ cards }: { cards: PickCard[] }) {
               );
             })}
           </svg>
-          <p key={caption} className="text-fade-in mt-2 min-h-5 text-xs text-slate-600">
+          <p key={caption} className="text-fade-in mt-2 min-h-5 text-xs text-ink-muted">
             {caption}
           </p>
         </div>
@@ -199,24 +199,24 @@ export default function SetComposition({ cards }: { cards: PickCard[] }) {
               onPointerEnter={() => setGroup(g.key)}
               onPointerLeave={() => setGroup(null)}
               className={`flex items-center gap-2.5 rounded-md px-2 py-1.5 transition duration-200 ${
-                group === g.key ? "translate-x-1 bg-slate-100" : ""
+                group === g.key ? "translate-x-1 bg-surface-muted" : ""
               }`}
             >
               <span
                 className={`size-3 shrink-0 rounded-full transition-transform duration-300 ${group === g.key ? "scale-125" : ""}`}
                 style={{ background: g.color }}
               />
-              <span className="min-w-0 flex-1 truncate text-slate-700">{g.label}</span>
-              <span className="text-xs tabular-nums text-slate-500">
+              <span className="min-w-0 flex-1 truncate text-ink-body">{g.label}</span>
+              <span className="text-xs tabular-nums text-ink-subtle">
                 {g.cards.length} {g.cards.length === 1 ? "pick" : "picks"}
               </span>
-              <span className="w-11 text-right font-semibold tabular-nums text-slate-900">
+              <span className="w-11 text-right font-semibold tabular-nums text-ink">
                 {pct(g.weight / total)}
               </span>
             </li>
           ))}
           {mode === "value" && known.length < cards.length && (
-            <li className="px-2 pt-2 text-[11px] text-slate-500">
+            <li className="px-2 pt-2 text-[11px] text-ink-subtle">
               {`${cards.length - known.length} with no market value on record count as the set’s middle size.`}
             </li>
           )}

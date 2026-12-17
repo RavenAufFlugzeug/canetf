@@ -8,6 +8,7 @@ import NavShell from "@/components/NavShell";
 import SandboxMark from "@/components/SandboxMark";
 import SearchMark from "@/components/SearchMark";
 import StrategyMark from "@/components/StrategyMark";
+import ThemeToggle from "@/components/ThemeToggle";
 import WatchMark from "@/components/WatchMark";
 import { getCurrentUser, shortName } from "@/lib/session";
 
@@ -19,7 +20,7 @@ const ICON = "size-[22px]";
 
 // A link (or the log out button) in the navbar: its icon, then its label.
 const ITEM =
-  "group flex items-center rounded-sm outline-none hover:text-black focus-visible:text-black focus-visible:ring-2 focus-visible:ring-slate-300 focus-visible:ring-offset-4";
+  "group flex items-center rounded-sm outline-none hover:text-ink-strong focus-visible:text-ink-strong focus-visible:ring-2 focus-visible:ring-line-strong focus-visible:ring-offset-4";
 
 // A link's label beside its icon. Showing at the top of the page; once the page is
 // scrolled it folds away, opening again while its link is pointed at or tabbed to
@@ -41,7 +42,7 @@ export default async function Navbar() {
     // It stays at the top of the screen as the page scrolls, over a soft frosted backdrop.
     // Named, so page transitions leave it in place while the content changes.
     <NavShell
-      className="sticky top-0 z-40 flex justify-between border-b border-transparent bg-white/80 p-6 text-slate-950 backdrop-blur transition-colors duration-300 data-[scrolled]:border-slate-200"
+      className="sticky top-0 z-40 flex justify-between border-b border-transparent bg-surface/80 p-6 text-ink-strong backdrop-blur transition-colors duration-300 data-[scrolled]:border-line"
       style={{ viewTransitionName: "site-header" }}
     >
       <NavLogo />
@@ -90,6 +91,9 @@ export default async function Navbar() {
             <NavLabel>Log in</NavLabel>
           </Link>
         )}
+
+        {/* Light or dark (its own icon only, no label). */}
+        <ThemeToggle className={ITEM} />
       </div>
     </NavShell>
   );

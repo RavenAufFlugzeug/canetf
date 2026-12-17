@@ -30,7 +30,7 @@ export default function KindBadge({
     <span
       title={naics?.name ?? (kind === "ETF" ? "Fund" : kind === "Currency" ? "Exchange rate" : "Unclassified")}
       className={`kind-badge grid shrink-0 place-items-center rounded-full shadow-sm ${
-        look.ring ? "ring-[1.5px] ring-inset ring-slate-900" : ""
+        look.ring ? "ring-[1.5px] ring-inset ring-ink" : ""
       } ${className}`}
       style={{
         // Its colour, for the glow when it is pointed at.

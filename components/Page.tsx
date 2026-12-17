@@ -17,7 +17,7 @@ export default function Page({
   children: React.ReactNode;
 }) {
   return (
-    <main className="flex-1 bg-slate-50">
+    <main className="flex-1 bg-surface-sunken">
       <section className={`mx-auto ${WIDTHS[width]} space-y-6 px-6 pt-10 pb-12`}>{children}</section>
     </main>
   );

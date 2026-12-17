@@ -137,7 +137,7 @@ const sectorOf = (node: EtfTreeNode): NaicsGroup | null =>
   node.kind === "holding" && node.details ? naicsOf(node.details.sector, node.details.industry) : null;
 
 // The colour of the lines and outlines along the route to the product pointed at.
-const ROUTE = "#334155"; // slate-700
+const ROUTE = "var(--theme-ink-body)";
 
 // The hover card's rows for a stored company or fund: what it does (a company's sector and
 // industry, a fund's provider and category), its location (head office), its exchange,
@@ -196,31 +196,32 @@ function LegendBox({
     <span
       className={`flex h-5 shrink-0 items-center gap-1 rounded-sm px-0.5 ${
         dark
-          ? "border border-black bg-slate-950"
+          ? "border border-black bg-slate-950 dark:border-white/25"
           : outline
-            ? "border-[1.5px] bg-white"
-            : "border border-slate-300 bg-white"
+            ? "border-[1.5px] bg-surface"
+            : "border border-line-strong bg-surface"
       }`}
       style={outline ? { borderColor: outline } : undefined}
     >
       <span className="grid size-3.5 place-items-center rounded-full" style={{ background: badge }}>
         {mark}
       </span>
-      <span className={`mr-0.5 h-1 w-3 rounded-xs ${dark ? "bg-white/40" : "bg-slate-300"}`} />
+      <span className={`mr-0.5 h-1 w-3 rounded-xs ${dark ? "bg-white/40" : "bg-track"}`} />
     </span>
   );
 }
 
-// Funds are black; companies and credit ratings white. A company's NAICS group's colour (see
+// Funds are black (in dark mode too, so a fund's white mark stays on black); companies and
+// credit ratings white. A company's NAICS group's colour (see
 // lib/naics.ts; grey when its sector is unknown) fills only the badge round its sector's mark
 // and outlines its box, so the flag beside the mark never sits on a clashing colour.
 const BOX: Record<EtfTreeNode["kind"], string> = {
-  fund: "border border-black bg-slate-950 text-white",
-  holding: "border border-black/10 bg-white text-slate-900",
-  rating: "border border-black/10 bg-white text-slate-900",
-  other: "border border-slate-300 bg-slate-200 text-slate-600",
+  fund: "border border-black bg-slate-950 text-white dark:border-white/25",
+  holding: "border border-black/10 bg-surface text-ink",
+  rating: "border border-black/10 bg-surface text-ink",
+  other: "border border-line-strong bg-surface-strong text-ink-muted",
 };
-const UNKNOWN_SECTOR = "#f1f5f9"; // slate-100
+const UNKNOWN_SECTOR = "var(--theme-surface-muted)";
 
 // The legend's swatch: a small tile in the sector's colour.
 function SectorSwatch({ color }: { color: string }) {
@@ -233,7 +234,7 @@ function SectorSwatch({ color }: { color: string }) {
   );
 }
 // A holding we have no data on: dashed and greyed, with an info mark.
-const MISSING_BOX = "border border-dashed border-slate-400 bg-slate-50 text-slate-500";
+const MISSING_BOX = "border border-dashed border-line-heavy bg-surface-sunken text-ink-subtle";
 
 // One box's part in a change of the map: where it starts and ends, and how it gets there.
 // stay: on screen throughout, it glides from its old place to its new one. enter: it fans
@@ -505,7 +506,7 @@ export default function HoldingsMap({
     for (let p: Placed | null = current; p; p = p.parent) route.unshift(p);
     caption = (
       <>
-        <span className="font-semibold text-slate-900">{route.map((p) => nameOf(p.node)).join(" › ")}</span>
+        <span className="font-semibold text-ink">{route.map((p) => nameOf(p.node)).join(" › ")}</span>
         {current.parent && (
           <>
             {" · "}
@@ -519,7 +520,7 @@ export default function HoldingsMap({
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-muted">
         {legend && (
           <>
             {/* A fund: its mark on its black box. A company: its mark on its sector's colour, which
@@ -631,9 +632,9 @@ export default function HoldingsMap({
           the panel opens out and the rows cascade in top first, each swatch growing into
           place (.legend-fold and .legend-row in globals.css; each row's delay is --d). */}
       {sectorKey && all.some(({ node }) => node.kind === "holding") && (
-        <div className="mt-3 w-fit max-w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+        <div className="mt-3 w-fit max-w-full rounded-lg border border-line bg-surface-sunken px-3 py-2">
           <div className="flex items-center gap-4">
-            <p className="text-xs font-semibold text-slate-700">NAICS & Sectors</p>
+            <p className="text-xs font-semibold text-ink-body">NAICS & Sectors</p>
             <FoldButton
               open={legendOpen}
               controls={legendId}
@@ -657,7 +658,7 @@ export default function HoldingsMap({
                 gap above the list is the list's own and is clipped with it; once open, the
                 rows' tips may reach past it. */}
             <div style={legendSettled ? { overflow: "visible" } : undefined}>
-              <ul className="grid gap-y-1 pt-2 text-xs text-slate-600">
+              <ul className="grid gap-y-1 pt-2 text-xs text-ink-muted">
                 {[
                   ...NAICS_GROUPS.map((g) => ({
                     key: g.code,
@@ -672,7 +673,7 @@ export default function HoldingsMap({
                   <li
                     key={row.key}
                     tabIndex={row.code ? 0 : undefined}
-                    className="group/tip legend-row relative flex items-center gap-2 rounded-md px-1 outline-none hover:z-20 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-slate-300"
+                    className="group/tip legend-row relative flex items-center gap-2 rounded-md px-1 outline-none hover:z-20 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-line-strong"
                     style={
                       {
                         "--d": `${legendOpen ? 90 + i * 28 : (rows.length - 1 - i) * 14}ms`,
@@ -680,7 +681,7 @@ export default function HoldingsMap({
                     }
                   >
                     <SectorSwatch color={row.color} />
-                    <span className="w-9 shrink-0 font-medium tabular-nums text-slate-900">{row.code}</span>
+                    <span className="w-9 shrink-0 font-medium tabular-nums text-ink">{row.code}</span>
                     <span className="min-w-0">{row.name}</span>
                     {row.code && (
                       <Tip
@@ -696,12 +697,12 @@ export default function HoldingsMap({
                   the fold would otherwise clip its swatches' outlines at. */}
               {marks.length > 0 && (
                 <>
-                  <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 pt-1.5 pb-1 text-xs text-slate-600 sm:grid-cols-3">
+                  <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 pt-1.5 pb-1 text-xs text-ink-muted sm:grid-cols-3">
                     {marks.map((k, i) => (
                       <li
                         key={k.kind}
                         tabIndex={0}
-                        className="group/tip legend-row relative flex items-center gap-2 rounded-md px-1 outline-none hover:z-20 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-slate-300"
+                        className="group/tip legend-row relative flex items-center gap-2 rounded-md px-1 outline-none hover:z-20 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-line-strong"
                         style={
                           {
                             "--d": `${legendOpen ? 90 + (NAICS_GROUPS.length + 2 + i) * 28 : 0}ms`,
@@ -716,13 +717,13 @@ export default function HoldingsMap({
                               ? "bg-slate-950 text-white ring-1 ring-black"
                               : k.kind === "Rating"
                                 ? "text-white"
-                                : "bg-white text-slate-800 ring-1 ring-slate-200"
+                                : "bg-surface text-ink-soft ring-1 ring-line"
                           }`}
                           style={k.kind === "Rating" ? { background: RATING_BADGE.background } : undefined}
                         >
                           <KindMark kind={k.kind} className="size-3" />
                         </span>
-                        <span className="min-w-0 font-semibold text-slate-900">{k.label}</span>
+                        <span className="min-w-0 font-semibold text-ink">{k.label}</span>
                         <Tip title={k.label} sub={`Yahoo sector: ${k.from}`}>
                           {k.about}
                         </Tip>
@@ -738,7 +739,7 @@ export default function HoldingsMap({
 
       {/* Its caption line keeps its height, empty or not; without a legend above (the Sandbox's
           maps, whose captions are short), one line's, close under what is above. */}
-      <p className={`${legend ? "mt-4 min-h-10" : "mt-2 min-h-5"} text-sm text-slate-500`} aria-live="polite">
+      <p className={`${legend ? "mt-4 min-h-10" : "mt-2 min-h-5"} text-sm text-ink-subtle`} aria-live="polite">
         {/* Keyed, so each new product's line fades up into place. */}
         <span key={active ?? "hint"} className="map-caption inline-block">
           {caption}
@@ -771,7 +772,7 @@ export default function HoldingsMap({
                   }}
                   d={linkPath(fund, held)}
                   fill="none"
-                  stroke="#cbd5e1"
+                  stroke="var(--theme-line-strong)"
                   strokeLinecap="round"
                   strokeWidth={linkWidth(p)}
                   className={intro ? "map-link-in" : undefined}
@@ -786,7 +787,7 @@ export default function HoldingsMap({
               only the sheet has to fade rather than every box. */}
           <div
             aria-hidden
-            className="map-veil pointer-events-none absolute -inset-4 bg-white"
+            className="map-veil pointer-events-none absolute -inset-4 bg-surface"
             data-on={active !== null || undefined}
             style={{ zIndex: levels + 2 }}
           />
@@ -883,7 +884,7 @@ export default function HoldingsMap({
                   opacity: here.opacity,
                   animationDelay: `${p.depth * 90}ms`,
                   // A company's box outlined in its sector's colour.
-                  ...(filled ? { borderColor: sector?.color ?? "#cbd5e1", borderWidth: 1.5 } : {}),
+                  ...(filled ? { borderColor: sector?.color ?? "var(--theme-line-strong)", borderWidth: 1.5 } : {}),
                 }}
               >
                 {/* Its kind's mark (KindMark, as on the Sandbox's cards and the Search page): a
@@ -901,7 +902,7 @@ export default function HoldingsMap({
                           ? RATING_BADGE
                           : {
                               background: sector?.color ?? UNKNOWN_SECTOR,
-                              color: sector ? markOn(sector) : "#0f172a",
+                              color: sector ? markOn(sector) : "var(--theme-ink)",
                             }
                     }
                   >
@@ -935,7 +936,7 @@ export default function HoldingsMap({
                       title={`${node.kind === "fund" ? "Listed in" : "Based in"} ${country}`}
                       // On a fund's black box, a white outline sets the flag off from the black.
                       className={`h-2.5 w-auto shrink-0 rounded-xs ${
-                        node.kind === "fund" ? "ring-1 ring-white" : "ring-1 ring-black/15"
+                        node.kind === "fund" ? "ring-1 ring-surface" : "ring-1 ring-black/15"
                       }`}
                     />
                   ) : null;
@@ -959,7 +960,7 @@ export default function HoldingsMap({
                   {node.label}
                 </span>
                 {node.missing && (
-                  <svg aria-hidden viewBox="0 0 12 12" className="size-3 shrink-0 text-slate-400">
+                  <svg aria-hidden viewBox="0 0 12 12" className="size-3 shrink-0 text-ink-faint">
                     <circle cx="6" cy="6" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.2" />
                     <path d="M6 5.3v3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
                     <circle cx="6" cy="3.4" r="0.75" fill="currentColor" />
@@ -1021,35 +1022,35 @@ export default function HoldingsMap({
               {/* Keyed, so moving to another product fades the new card in. */}
               <div
                 key={active}
-                className="map-caption relative rounded-lg border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-600 shadow-lg shadow-slate-300/50"
+                className="map-caption relative rounded-lg border border-line bg-surface p-3 text-xs leading-relaxed text-ink-muted shadow-lg shadow-line-strong/50"
               >
                 {/* The pointer: a small square turned on its corner, half hidden behind the
                     card, on the side facing the box and near the box's left end. */}
                 <span
                   aria-hidden
-                  className={`absolute size-2.5 rotate-45 border-slate-200 bg-white ${
+                  className={`absolute size-2.5 rotate-45 border-line bg-surface ${
                     below ? "-top-[5.5px] border-l border-t" : "-bottom-[5.5px] border-b border-r"
                   }`}
                   style={{ left: cardBox.left - left + 18 }}
                 />
                 {cardFor.missing ? (
                   <>
-                    <p className="font-semibold text-slate-900">{missingNotice(cardFor.missing).title}</p>
+                    <p className="font-semibold text-ink">{missingNotice(cardFor.missing).title}</p>
                     <p className="mt-1">{missingNotice(cardFor.missing).text}</p>
                   </>
                 ) : (
                   <>
-                    <p className="font-semibold leading-snug text-slate-900">{cardFor.label}</p>
-                    <p className="text-slate-400">
+                    <p className="font-semibold leading-snug text-ink">{cardFor.label}</p>
+                    <p className="text-ink-faint">
                       {cardFor.symbol}
                       {cardFor.kind === "fund" ? " · Fund" : ""}
                     </p>
                     {detailRows(cardFor).length > 0 && (
-                      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-slate-100 pt-2">
+                      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-line-faint pt-2">
                         {detailRows(cardFor).map(([label, value]) => (
                           <div key={label} className="contents">
-                            <dt className="text-slate-400">{label}</dt>
-                            <dd className="text-slate-700">{value}</dd>
+                            <dt className="text-ink-faint">{label}</dt>
+                            <dd className="text-ink-body">{value}</dd>
                           </div>
                         ))}
                       </dl>

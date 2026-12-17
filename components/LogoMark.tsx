@@ -138,7 +138,7 @@ export function Flower({ x, y, size, spin }: { x: number; y: number; size: numbe
 
 // The colour of whatever the mark sits on (see the Watch List's mark), for the seams, the
 // rim round the cat's head, and her eyes and mouth.
-const PAPER = "var(--mark-paper, white)";
+const PAPER = "var(--mark-paper, var(--theme-surface))";
 // Her eyes: the background's colour, unless set apart (--mark-eye; the Hexerei back's black cat's
 // are yellow).
 const EYE = `var(--mark-eye, ${PAPER})`;
@@ -285,7 +285,7 @@ export default function LogoMark({
       {/* The angry mark, in red, seen only once she is cross. */}
       <path
         d={ANGRY}
-        className="logo-mark-angry fill-none stroke-red-600"
+        className="logo-mark-angry fill-none stroke-negative"
         strokeWidth="3.5"
         strokeLinecap="round"
       />

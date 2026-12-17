@@ -61,7 +61,7 @@ export default function SearchBox({
       <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${heading ? "justify-between" : ""}`}>
         {heading}
         {lead && (
-          <span id={leadId} className="text-sm text-slate-600">
+          <span id={leadId} className="text-sm text-ink-muted">
             {lead}
           </span>
         )}

@@ -41,7 +41,7 @@ export default function RateAbout({
     <span className="inline-flex items-center gap-2">
       <Flag code={code} />
       <span>
-        {code} <span className="font-normal text-slate-400">·</span> {currencyName(code)}
+        {code} <span className="font-normal text-ink-faint">·</span> {currencyName(code)}
       </span>
     </span>
   );
@@ -91,7 +91,7 @@ export default function RateAbout({
   });
 
   return (
-    <div className="mt-8 border-t border-slate-200 pt-6">
+    <div className="mt-8 border-t border-line pt-6">
       <div className="rise-in flex flex-wrap items-center gap-3" style={{ animationDelay: `${delay}ms` }}>
         <h3 className={`flag-hover flex items-center gap-2.5 ${SECTION_TITLE}`}>
           <FlagPair base={base} quote={quote} className="size-7" />
@@ -128,32 +128,32 @@ export default function RateAbout({
           return (
             <div
               key={row.label}
-              className={`rise-in group/row flag-hover relative flex items-start justify-between gap-4 border-b border-slate-200 py-2 transition-colors duration-200 focus-within:z-30 hover:z-30 hover:bg-slate-50 ${row.wide ? "sm:col-span-2" : ""}`}
+              className={`rise-in group/row flag-hover relative flex items-start justify-between gap-4 border-b border-line py-2 transition-colors duration-200 focus-within:z-30 hover:z-30 hover:bg-surface-sunken ${row.wide ? "sm:col-span-2" : ""}`}
               style={{ animationDelay: `${delay + 40 + i * stagger}ms` }}
             >
               <dt>
                 <span
                   tabIndex={0}
                   aria-describedby={tip}
-                  className="cursor-help rounded-sm whitespace-nowrap text-slate-600 underline decoration-slate-300 decoration-dotted underline-offset-4 outline-none group-hover/row:text-slate-900 focus-visible:ring-2 focus-visible:ring-slate-300"
+                  className="cursor-help rounded-sm whitespace-nowrap text-ink-muted underline decoration-line-strong decoration-dotted underline-offset-4 outline-none group-hover/row:text-ink focus-visible:ring-2 focus-visible:ring-line-strong"
                 >
                   {row.label}
                 </span>
               </dt>
-              <dd className="flex min-w-0 flex-col items-end text-right font-semibold tabular-nums text-slate-900">
+              <dd className="flex min-w-0 flex-col items-end text-right font-semibold tabular-nums text-ink">
                 {row.value}
-                {row.note && <span className="text-xs font-normal text-slate-500">{row.note}</span>}
+                {row.note && <span className="text-xs font-normal text-ink-subtle">{row.note}</span>}
               </dd>
               <span
                 id={tip}
                 role="tooltip"
-                className={`pointer-events-none absolute top-full z-20 mt-2.5 w-72 ${right ? "left-0 sm:right-0 sm:left-auto" : "left-0"} max-w-[85vw] translate-y-1 rounded-lg border border-slate-200 bg-white p-3 text-xs leading-relaxed font-normal text-slate-600 opacity-0 shadow-lg shadow-slate-300/50 transition duration-200 ease-out group-focus-within/row:translate-y-0 group-focus-within/row:opacity-100 group-hover/row:translate-y-0 group-hover/row:opacity-100`}
+                className={`pointer-events-none absolute top-full z-20 mt-2.5 w-72 ${right ? "left-0 sm:right-0 sm:left-auto" : "left-0"} max-w-[85vw] translate-y-1 rounded-lg border border-line bg-surface p-3 text-xs leading-relaxed font-normal text-ink-muted opacity-0 shadow-lg shadow-line-strong/50 transition duration-200 ease-out group-focus-within/row:translate-y-0 group-focus-within/row:opacity-100 group-hover/row:translate-y-0 group-hover/row:opacity-100`}
               >
                 <span
                   aria-hidden
-                  className={`absolute -top-[5.5px] left-[18px] size-2.5 rotate-45 border-t border-l border-slate-200 bg-white ${right ? "sm:right-[18px] sm:left-auto" : ""}`}
+                  className={`absolute -top-[5.5px] left-[18px] size-2.5 rotate-45 border-t border-l border-line bg-surface ${right ? "sm:right-[18px] sm:left-auto" : ""}`}
                 />
-                <span className="block font-semibold text-slate-900">{row.label}</span>
+                <span className="block font-semibold text-ink">{row.label}</span>
                 {row.tip}
               </span>
             </div>

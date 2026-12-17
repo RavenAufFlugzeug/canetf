@@ -1,6 +1,7 @@
 // A deck of cards (the Strategies page's: its target, its starting, buy, sell and frequency cards,
-// and its risk and trend monitors) run in the Sandbox's test, a day at a time, as lib/strategyRun.ts
-// runs a deck of the old rules (and hands a deck of cards here: decide).
+// and its risk and trend monitors) run in the Sandbox's test (components/SandboxTest.tsx), a day at a
+// time: given the deck, what the market has shown up to today and what is held, it says what to buy
+// and sell today, and why.
 //
 // Each day:
 //  - The monitors read each pick, from its closes and dividends up to today (the five years before
@@ -14,7 +15,7 @@
 //    ranked by the buy cards' preferences. With a risk and a trend preference both, anything either
 //    avoids is out, and the rest go by their two places averaged (the risk's place breaking a tie).
 //    With neither, by outlook (the price's change over 6 and 12 months, averaged, plus twice its
-//    yield), as lib/strategyRun.ts ranks. Worked out as the strategy starts, then each period the
+//    yield). Worked out as the strategy starts, then each period the
 //    frequency card sets (a month, without one).
 //  - Selling: each holding a sell card sells (cut loss, cut profit: its gain since purchase), unless
 //    a long term holding card keeps it. What a sell card sold isn't bought again until the ranking
@@ -72,7 +73,66 @@ import {
   type Term,
   type TrendReports,
 } from "@/lib/strategy";
-import type { Note, Order, RunMarket, RunPick, RunState, Why } from "@/lib/strategyRun";
+
+// A pick as the strategy sees it: its closes (the days before the test, then Day 1 to today),
+// each day's cash dividend per share (else 0) and its currency's rate to CAD (null where none is
+// known), all lined up; where Day 1 is among them; and from which day it can be traded. (For the
+// target: its NAICS group's code, and for an ETF, what it holds.)
+export type RunPick = {
+  symbol: string;
+  name: string;
+  kind: string;
+  currency: string | null;
+  offset: number;
+  start: number;
+  closes: number[];
+  dividends: number[];
+  rates: (number | null)[];
+  naics?: string | null;
+  holding?: "credit" | "funds" | "companies" | null;
+};
+
+export type RunMarket = {
+  day: number;
+  picks: RunPick[];
+  held: Record<string, { shares: number; cost: number }>;
+  cash: number; // all the cash, in CAD at today's rates
+};
+
+// What the strategy keeps from day to day: money come in and not yet invested (`fresh`); its
+// ranking, best first, and the day it was worked out; and what its sell cards have sold since.
+export type RunState = {
+  fresh: number;
+  ranking?: string[];
+  rankedOn?: number;
+  soldSince?: string[];
+};
+
+export type Order = { symbol: string; side: "Bought" | "Sold"; shares: number; why?: Why };
+
+// Why something was done: the card that did it (its id, to show it among the deck's cards, and its
+// name), what it does, the pick it looked at, and each condition with its figure that day and
+// whether it held; and, where several picks qualified, why this one was chosen.
+export type Why = {
+  cardId?: number;
+  card: string;
+  does?: string;
+  pick: string | null;
+  check: string | null;
+  match: "all" | "any";
+  conditions: { text: string; now: string | null; met: boolean }[];
+  chosen?: string;
+};
+// What the strategy says of a day: each thing it did (`acted`, with why), or why it did nothing.
+export type Note = { text: string; acted: boolean; why?: Why };
+
+// A strategy starting, with nothing invested yet.
+export const startRun = (): RunState => ({ fresh: 0 });
+
+// Money come in (the cash as the strategy starts, each month's contribution), to invest.
+export const addMoney = (state: RunState, amount: number): RunState =>
+  amount > 0 ? { ...state, fresh: state.fresh + amount } : state;
+
 
 const YEAR = 252;
 const MONTH = 21;
@@ -80,9 +140,6 @@ const MONTH = 21;
 const PERIOD_DAYS: Record<Period, number> = { week: 5, month: MONTH, quarter: 63, year: YEAR };
 const RANK_SHOWN = 10;
 
-// Whether a deck is run by its cards (made on the Strategies page as it is now) rather than by
-// rules (as decks were before).
-export const usesCards = (deck: Strategy) => deckCards(deck).length > 0 || !!deck.target;
 const cardsOf = (deck: Strategy) => deckCards(deck);
 const buyCard = (deck: Strategy, section: "risk" | "trend" | "portfolio") =>
   cardsOf(deck).find((c) => c.kind === "buy" && sectionOf(c.buy) === section);
@@ -187,11 +244,17 @@ export function cardChecksOn(deck: Strategy, day: number, state?: RunState) {
   return cardsOf(deck).some((c) => c.kind === "sell" && sellSectionOf(c.sell) !== "hold" && sellChecksOn(c, day));
 }
 
+// The next day after `day` (before `last`) that the deck looks at the market: the days between, it
+// has nothing to decide.
+export function nextCheck(deck: Strategy, day: number, last: number, state?: RunState) {
+  for (let d = day + 1; d < last; d++) if (cardChecksOn(deck, d, state)) return d;
+  return last;
+}
+
 export function decideCards(deck: Strategy, market: RunMarket, start: RunState) {
   const { day, picks } = market;
   const state: RunState = {
     ...start,
-    lastFired: { ...start.lastFired },
     soldSince: [...(start.soldSince ?? [])],
   };
   const orders: Order[] = [];
@@ -505,6 +568,7 @@ export function decideCards(deck: Strategy, market: RunMarket, start: RunState) 
       reallocated = true;
       const top = ranked.slice(0, holdN);
       const why = (p: RunPick, place: number | null): Why => ({
+        cardId: freq.id,
         card: cardName(freq),
         does: "Reallocates the fund by the new ranking",
         pick: p.name,
@@ -536,6 +600,7 @@ export function decideCards(deck: Strategy, market: RunMarket, start: RunState) 
       if (!card) continue;
       const section = sellSectionOf(card.sell);
       const why: Why = {
+        cardId: card.id,
         card: cardName(card),
         does: section === "loss" ? "Cut loss" : "Cut profit",
         pick: p.name,
@@ -562,6 +627,7 @@ export function decideCards(deck: Strategy, market: RunMarket, start: RunState) 
       const planText =
         plan === "custom" ? "each towards its plate's share" : plan === "shares" ? "evening out their shares" : "evening out their value";
       const why = (p: RunPick, place: number): Why => ({
+        cardId: card.id,
         card: cardName(card),
         does: `Buys the top ${holdN} of its ranking, ${planText}`,
         pick: p.name,

@@ -8,9 +8,9 @@ export const POPUP_OUT_MS = FADE_MS;
 
 // The screen behind the card, as it comes or goes.
 export const popupOverlay = (leaving: boolean) =>
-  `fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-900/20 p-4 backdrop-blur-[3px] ${
+  `fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-inverse/20 p-4 backdrop-blur-[3px] dark:bg-black/50 ${
     leaving ? "recap-out" : "recap-in"
   }`;
 
 // The card itself (its width and padding are each pop-up's own).
-export const POPUP_CARD = "recap-card w-full rounded-xl border border-slate-200 bg-white text-left shadow-xl";
+export const POPUP_CARD = "recap-card w-full rounded-xl border border-line bg-surface text-left shadow-xl";

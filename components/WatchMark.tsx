@@ -31,7 +31,7 @@ const EDGE = "M36 85H76Q82 85 82 79V68";
 // The colour of whatever the mark sits on, for the pen's light half and vein: white unless
 // the surroundings set --mark-paper (as the welcome page's cards do, whose badge changes
 // colour), so they always read as the background showing through.
-const PAPER = "var(--mark-paper, white)";
+const PAPER = "var(--mark-paper, var(--theme-surface))";
 
 export default function WatchMark({ id, className = "" }: { id: string; className?: string }) {
   return (

@@ -594,7 +594,7 @@ export default function StrategyCardBack({ color }: { color: string }) {
   const card = useRef<HTMLSpanElement>(null);
   useSteppedAnimations(card, 30);
   return (
-    <span ref={card} className="absolute inset-0 rounded-xl bg-white p-[5px] shadow-md ring-1 ring-black/15">
+    <span ref={card} className="keep-light absolute inset-0 rounded-xl bg-surface p-[5px] shadow-md ring-1 ring-black/15">
       {/* Its field: a garden under a pastel sky (see Garden), outlined in black. */}
       <span className="relative block size-full">
         <Garden id={id} />

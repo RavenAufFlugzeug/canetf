@@ -17,7 +17,7 @@ import FoldButton from "@/components/FoldButton";
 import DeckPile, { cardColor, deckBack, deckColor } from "@/components/DeckPile";
 import { DeckDesign } from "@/components/DeckBack";
 import { DEFAULT_BACK } from "@/lib/deckBack";
-import { CARD_H, CARD_W, RuleCardFace } from "@/components/StrategyBuilder";
+import { CARD_H, CARD_W, DeckCardFace } from "@/components/StrategyCardFace";
 import SlideTabs from "@/components/SlideTabs";
 import HoldingsDeck from "@/components/HoldingsDeck";
 import KindMark from "@/components/KindMark";
@@ -56,24 +56,24 @@ import { moneyFormatter, rateDecimals } from "@/lib/money";
 import { POPUP_OUT_MS } from "@/lib/popup";
 import Popup from "@/components/Popup";
 import StrategyReport, { ReportList } from "@/components/StrategyReport";
-import { naicsCode, usesCards, type RunReport } from "@/lib/cardRun";
-import { addedBy, MONTH_DAYS, monthlyAmounts, newSeed, sandboxHref, saveLastSet, type Choices, type Monthly } from "@/lib/sandbox";
-import { tradingSpan } from "@/lib/tradingTime";
-import { actionText, conditionText, loadDecks, SAMPLE_ID, type Rule, type Strategy } from "@/lib/strategy";
 import {
-  type Note,
-  type Why,
   addMoney,
-  decide,
+  cardsNothing,
+  cardsRunnable,
+  decideCards,
+  naicsCode,
   nextCheck,
-  nothingToTrade,
-  runnable,
   startRun,
-  unfinished,
+  type Note,
   type Order,
   type RunPick,
+  type RunReport,
   type RunState,
-} from "@/lib/strategyRun";
+  type Why,
+} from "@/lib/cardRun";
+import { addedBy, MONTH_DAYS, monthlyAmounts, newSeed, sandboxHref, saveLastSet, type Choices, type Monthly } from "@/lib/sandbox";
+import { tradingSpan } from "@/lib/tradingTime";
+import { cardName, deckCards, loadDecks, SAMPLE_ID, type Strategy } from "@/lib/strategy";
 import { dateOf, dateText, useSandboxOpen } from "@/components/SandboxOpen";
 import {
   button as buttonLook,
@@ -82,10 +82,10 @@ import {
   PANEL_TITLE,
   FOCUS_RING,
   SECTION_TITLE,
-  TAG,
-  TAG_SHAPE,
 } from "@/lib/ui";
 import { FADE_MS } from "@/lib/motion";
+import { DOWN, UP } from "@/lib/chartColors";
+import { TradeAction, TradeBy } from "@/components/TradeCells";
 
 // The Sandbox's trading test, over a set of companies and ETFs (`picks`, named by their kind,
 // not their names) all trading through the same stretch of time. Starting with `amount`
@@ -202,7 +202,7 @@ type Recap = {
   payouts: (Payout & { name: string; currency: string })[];
 };
 
-// Something a strategy did on a day, with why (lib/strategyRun.ts).
+// Something a strategy did on a day, with why (lib/cardRun.ts).
 type StrategyAct = Note & { day: number };
 
 // How often a strategy's summary comes up while it trades: after each move, or once a week or a
@@ -288,11 +288,11 @@ function passedText(n: number) {
 // earned, filled in on the scale). By the whole grade, else its letter.
 const GRADE_LOOK: Record<string, { text: string; fill: string }> = {
   "S+": { text: "grade-holo", fill: "grade-holo-fill text-white" },
-  S: { text: "text-[#f5a00b]", fill: "bg-[#f5a00b] text-white shadow-amber-900/25" },
-  A: { text: "text-violet-700", fill: "bg-violet-700 text-white shadow-violet-900/20" },
-  B: { text: "text-blue-900", fill: "bg-blue-900 text-white shadow-blue-950/20" },
-  C: { text: "text-green-700", fill: "bg-green-700 text-white shadow-green-900/20" },
-  F: { text: "text-red-600", fill: "bg-red-600 text-white shadow-red-900/20" },
+  S: { text: "text-grade-s", fill: "bg-grade-s text-white shadow-amber-900/25" },
+  A: { text: "text-grade-a", fill: "bg-violet-700 text-white shadow-violet-900/20" },
+  B: { text: "text-grade-b", fill: "bg-blue-900 text-white shadow-blue-950/20" },
+  C: { text: "text-positive", fill: "bg-green-700 text-white shadow-green-900/20" },
+  F: { text: "text-negative", fill: "bg-red-600 text-white shadow-red-900/20" },
 };
 // A grade's letter in its colours; an S+ with sparkles twinkling round it, one after another.
 function GradeLetter({ grade, className }: { grade: string; className: string }) {
@@ -368,7 +368,7 @@ const GRADES: { min: number; grade: string; label: string; note: string; range: 
 
 function verdict(pct: number) {
   const g = GRADES.find((x) => pct >= x.min - 1e-9) ?? GRADES[GRADES.length - 1];
-  return { ...g, tone: pct > 0 ? "text-green-700" : pct < 0 ? "text-red-600" : "text-slate-900" };
+  return { ...g, tone: pct > 0 ? "text-positive" : pct < 0 ? "text-negative" : "text-ink" };
 }
 
 // A day written out: "Mar 4, 2019".
@@ -386,7 +386,7 @@ const pctText = (x: number) => {
   const shown = Number(x.toFixed(2));
   return signed(shown, `${Math.abs(shown).toFixed(2)}%`);
 };
-const tone = (x: number) => (x > 0 ? "text-green-700" : x < 0 ? "text-red-600" : "text-slate-500");
+const tone = (x: number) => (x > 0 ? "text-positive" : x < 0 ? "text-negative" : "text-ink-subtle");
 const moneyText = (x: number) => money.format(x);
 // A price in the currency a pick trades in, with that currency's decimals (none for yen),
 // its code beside it: "182.40 USD"; for CAD, as other money is.
@@ -724,10 +724,9 @@ export default function SandboxTest({
     for (let next = d + 1; next < days; next++) if (addedOn(next) > addedOn(next - 1)) return next;
     return days;
   };
-  // The next day the strategy looks: a day its cards (or rules) check, or new money comes in, for a
-  // deck of cards (it buys with money come in).
-  const nextLook = (deck: Strategy) =>
-    Math.min(nextCheck(deck, day, days, run?.state), usesCards(deck) ? nextMoneyDay(day) : days);
+  // The next day the strategy looks: a day its cards check, or new money comes in (it buys with
+  // money come in).
+  const nextLook = (deck: Strategy) => Math.min(nextCheck(deck, day, days, run?.state), nextMoneyDay(day));
   const putIn = amount + addedOn(day);
   const sinceStart = ((value - putIn) / putIn) * 100;
 
@@ -1556,19 +1555,17 @@ export default function SandboxTest({
     if (swaps.length) setExchanges((e) => [...e, ...swaps]);
   }
 
-  // The strategy's decision for today: the money come in since it last decided shared out (all
-  // the cash, as it starts), then what to buy and sell, made at once.
+  // The strategy's decision for today: the money come in since it last decided (all the cash, as it
+  // starts; then each contribution, and the dividends, reinvested), then what to buy and sell,
+  // made at once.
   function act() {
     if (!strategy) return;
-    const reinvest = strategy.plan?.dividends !== "cash";
     const fresh = run
-      ? addedOn(day) -
-        addedOn(run.seen) +
-        (reinvest ? payouts.slice(run.paid).reduce((sum, x) => sum + payoutCad(x), 0) : 0)
+      ? addedOn(day) - addedOn(run.seen) + payouts.slice(run.paid).reduce((sum, x) => sum + payoutCad(x), 0)
       : cashCad;
-    const state = addMoney(strategy, run?.state ?? startRun(day), fresh);
+    const state = addMoney(run?.state ?? startRun(), fresh);
     const market = marketToday();
-    const { orders, state: after, notes, report } = decide(strategy, { day, picks: market, held: holdings, cash: cashCad }, state);
+    const { orders, state: after, notes, report } = decideCards(strategy, { day, picks: market, held: holdings, cash: cashCad }, state);
     applyOrders(orders);
     setRun({ state: after, seen: day, paid: payouts.length });
     const acts = notes.filter((n) => n.acted).map((n) => ({ ...n, day }));
@@ -1614,11 +1611,11 @@ export default function SandboxTest({
   // plan for the money it has, shown before anything else can be done (worked out as it would
   // start; nothing is traded until it does).
   useEffect(() => {
-    if (status !== "trading" || !strategy || !usesCards(strategy) || startShown.current || run || !prices[picks[0]?.symbol]) return;
-    const { report } = decide(
+    if (status !== "trading" || !strategy || startShown.current || run || !prices[picks[0]?.symbol]) return;
+    const { report } = decideCards(
       strategy,
       { day, picks: marketToday(), held: holdings, cash: cashCad },
-      addMoney(strategy, startRun(day), cashCad),
+      addMoney(startRun(), cashCad),
     );
     if (report?.kind !== "start") {
       startShown.current = true;
@@ -1677,7 +1674,7 @@ export default function SandboxTest({
             rushDays.current = null;
             finish();
           }
-        } else if (day < days && runnable(strategy))
+        } else if (day < days && cardsRunnable(strategy))
           goTo(
             Math.min(
               nextLook(strategy),
@@ -1765,15 +1762,12 @@ export default function SandboxTest({
                 ))}
               </div>
               {/* (Said if it would have nothing to trade here.) */}
-              {strategy &&
-                (nothingToTrade(strategy, targetPicks) ||
-                  unfinished(strategy) > 0) && (
-                  <p className="mt-3 flex items-center gap-1.5 text-sm text-amber-800">
-                    <WarnMark className="size-4 shrink-0" />
-                    {nothingToTrade(strategy, targetPicks) ??
-                      `${unfinished(strategy)} of its cards ${unfinished(strategy) === 1 ? "is" : "are"} unfinished and will be skipped.`}
-                  </p>
-                )}
+              {strategy && cardsNothing(strategy, targetPicks) && (
+                <p className="mt-3 flex items-center gap-1.5 text-sm text-caution-strong">
+                  <WarnMark className="size-4 shrink-0" />
+                  {cardsNothing(strategy, targetPicks)}
+                </p>
+              )}
             </div>
           )}
           <div className="flex flex-wrap items-center gap-4">
@@ -1782,7 +1776,7 @@ export default function SandboxTest({
                 <span
                   key={ripple.key}
                   aria-hidden
-                  className="start-ripple pointer-events-none absolute rounded-full bg-white/35"
+                  className="start-ripple pointer-events-none absolute rounded-full bg-surface/35"
                   style={{ left: ripple.x, top: ripple.y, width: ripple.size, height: ripple.size }}
                 />
               )}
@@ -1802,7 +1796,7 @@ export default function SandboxTest({
               <RetryMark className="size-4" />
               Reset
             </button>
-            {error && <p className="w-full text-sm text-red-600">{error}</p>}
+            {error && <p className="w-full text-sm text-negative">{error}</p>}
           </div>
         </div>
       );
@@ -1890,7 +1884,7 @@ export default function SandboxTest({
           {/* The grade, marked in red as on a test paper: a paper with a tick beside the result,
               and the letter on a tile, which opens what the grades mean. */}
           <div className="flex items-center gap-4">
-            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white text-slate-900 shadow-sm ring-1 ring-slate-200">
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-surface text-ink shadow-sm ring-1 ring-line">
               <svg
                 aria-hidden
                 viewBox="0 0 24 24"
@@ -1906,25 +1900,25 @@ export default function SandboxTest({
                   className="grade-tick"
                   pathLength={1}
                   d="m13.5 16.5 2 2 3.5-4"
-                  stroke="#dc2626"
+                  stroke={DOWN}
                   strokeWidth="1.9"
                 />
               </svg>
             </span>
             <div className="min-w-0 flex-1">
-              <p className="result-pop text-2xl font-bold text-slate-900">{result.label}</p>
-              <p className="text-sm text-slate-600">{result.note}</p>
+              <p className="result-pop text-2xl font-bold text-ink">{result.label}</p>
+              <p className="text-sm text-ink-muted">{result.note}</p>
             </div>
             {/* The grade on its tile; under it, the button that folds the scale of grades. */}
             <div className="flex shrink-0 flex-col items-center gap-2">
               <span
                 aria-label={`Grade ${result.grade}`}
-                className={`grade-tile flex size-16 flex-col items-center justify-center rounded-2xl shadow-md shadow-slate-900/10 ring-1 ${
-                  result.grade === "S+" ? "bg-slate-900 ring-slate-700" : "bg-white ring-slate-200"
+                className={`grade-tile flex size-16 flex-col items-center justify-center rounded-2xl shadow-md shadow-black/10 ring-1 ${
+                  result.grade === "S+" ? "bg-inverse ring-ink-body" : "bg-surface ring-line"
                 }`}
               >
                 <span
-                  className={`text-[9px] font-semibold uppercase tracking-wider ${result.grade === "S+" ? "text-slate-400" : "text-slate-500"}`}
+                  className={`text-[9px] font-semibold uppercase tracking-wider ${result.grade === "S+" ? "text-ink-faint" : "text-ink-subtle"}`}
                 >
                   Grade
                 </span>
@@ -1953,7 +1947,7 @@ export default function SandboxTest({
                 {[["F"], ["C"], ["B−", "B", "B+"], ["A−", "A"], ["S"], ["S+"]].map((tier, t) => (
                   <li
                     key={tier[0]}
-                    className="legend-row flex min-w-0 basis-0 gap-0.5 rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-slate-200"
+                    className="legend-row flex min-w-0 basis-0 gap-0.5 rounded-xl bg-surface p-0.5 shadow-sm ring-1 ring-line"
                     style={
                       {
                         "--d": `${gradesOpen ? 80 + t * 50 : (5 - t) * 30}ms`,
@@ -1972,8 +1966,8 @@ export default function SandboxTest({
                             mine
                               ? `${lookOf(grade).fill} shadow-sm`
                               : grade === "S+"
-                                ? "bg-slate-900 text-slate-300"
-                                : "text-slate-700 hover:bg-slate-50"
+                                ? "bg-inverse text-ink-ghost"
+                                : "text-ink-body hover:bg-surface-sunken"
                           }`}
                         >
                           <GradeLetter
@@ -1981,7 +1975,7 @@ export default function SandboxTest({
                             className={`text-base ${mine && grade !== "S+" ? "text-white" : lookOf(grade).text}`}
                           />
                           <span
-                            className={`whitespace-nowrap text-[10px] leading-none tabular-nums ${mine ? "text-white/85" : grade === "S+" ? "text-slate-400" : "text-slate-500"}`}
+                            className={`whitespace-nowrap text-[10px] leading-none tabular-nums ${mine ? "text-white/85" : grade === "S+" ? "text-ink-faint" : "text-ink-subtle"}`}
                           >
                             {g.range}
                           </span>
@@ -1994,14 +1988,14 @@ export default function SandboxTest({
             </div>
           </div>
           {/* The stretch of time it ran over, now that it can be told. */}
-          <div className="mt-3 flex min-h-9 flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm shadow-sm">
+          <div className="mt-3 flex min-h-9 flex-wrap items-center gap-2 rounded-lg bg-surface px-3 py-2 text-sm shadow-sm">
             {reveal ? (
-              <span key="period" className="text-fade-in font-semibold text-slate-900">
+              <span key="period" className="text-fade-in font-semibold text-ink">
                 {`${longDay(reveal.first)} to ${longDay(reveal.last)}`}
-                <span className="ml-2 font-normal text-slate-500">{`${days} trading days`}</span>
+                <span className="ml-2 font-normal text-ink-subtle">{`${days} trading days`}</span>
               </span>
             ) : (
-              <span className="flex items-center gap-2 text-slate-500">
+              <span className="flex items-center gap-2 text-ink-subtle">
                 <DiamondLoader className="size-3" />
                 Revealing…
               </span>
@@ -2034,7 +2028,7 @@ export default function SandboxTest({
               <Stat
                 label="Dividends"
                 value={
-                  <span className="text-green-700">
+                  <span className="text-positive">
                     +{money.format(payouts.reduce((sum, x) => sum + payoutCad(x), 0))}
                   </span>
                 }
@@ -2045,10 +2039,10 @@ export default function SandboxTest({
           {/* What the account was worth each day: gains above the starting line, losses below. */}
           <div
             {...enterSlow(1)}
-            className="rise-in mt-5 rounded-lg border border-slate-200 bg-white p-4"
+            className="rise-in mt-5 rounded-lg border border-line bg-surface p-4"
           >
-            <p className="text-sm font-semibold text-slate-900">Results</p>
-            <p className="text-xs text-slate-500">
+            <p className="text-sm font-semibold text-ink">Results</p>
+            <p className="text-xs text-ink-subtle">
               Its value at each day&apos;s close, with your buys (▲) and sales (▼) marked under it. Point
               along it for any day.
             </p>
@@ -2068,10 +2062,10 @@ export default function SandboxTest({
           {/* How each pick did, and what trading it made. */}
           <div
             {...enterSlow(1)}
-            className="rise-in mt-5 overflow-hidden rounded-lg border border-slate-200 bg-white"
+            className="rise-in mt-5 overflow-hidden rounded-lg border border-line bg-surface"
           >
             <table className="w-full text-sm tabular-nums">
-              <thead className="bg-slate-50 text-xs text-slate-500">
+              <thead className="bg-surface-sunken text-xs text-ink-subtle">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">Pick, revealed</th>
                   <th className="px-3 py-2 text-right font-medium">Start</th>
@@ -2103,7 +2097,7 @@ export default function SandboxTest({
                           setResultPick(open ? null : r.symbol);
                         }}
                         aria-expanded={open}
-                        className="result-row group kind-hover cursor-pointer border-t border-slate-100 outline-none focus-visible:bg-slate-50"
+                        className="result-row group kind-hover cursor-pointer border-t border-line-faint outline-none focus-visible:bg-surface-sunken"
                         style={{ "--accent": r.color } as React.CSSProperties}
                       >
                         <td className="px-3 py-2">
@@ -2118,8 +2112,8 @@ export default function SandboxTest({
                               strokeWidth="1.6"
                               strokeLinecap="round"
                               strokeLinejoin="round"
-                              className={`size-3 shrink-0 text-slate-400 transition duration-300 ease-out group-hover:text-slate-900 ${
-                                open ? "rotate-90 text-slate-900" : "motion-safe:group-hover:translate-x-0.5"
+                              className={`size-3 shrink-0 text-ink-faint transition duration-300 ease-out group-hover:text-ink ${
+                                open ? "rotate-90 text-ink" : "motion-safe:group-hover:translate-x-0.5"
                               }`}
                             >
                               <path d="M4.5 2.5 8 6 4.5 9.5" />
@@ -2131,16 +2125,16 @@ export default function SandboxTest({
                               <KindMark kind={r.kind} className="size-3.5" />
                             </span>
                             <span className="min-w-0">
-                              <span className="block text-xs text-slate-500">{nameOf(r.symbol)}</span>
+                              <span className="block text-xs text-ink-subtle">{nameOf(r.symbol)}</span>
                               {reveal ? (
-                                <span key="real" className="text-fade-in block font-semibold text-slate-900">
+                                <span key="real" className="text-fade-in block font-semibold text-ink">
                                   {reveal.names[r.symbol] ?? r.symbol}
-                                  <span className="ml-1.5 text-xs font-normal text-slate-500">
+                                  <span className="ml-1.5 text-xs font-normal text-ink-subtle">
                                     {r.symbol}
                                   </span>
                                 </span>
                               ) : (
-                                <span className="block h-4 w-32 animate-pulse rounded-sm bg-slate-100" />
+                                <span className="block h-4 w-32 animate-pulse rounded-sm bg-surface-muted" />
                               )}
                             </span>
                           </span>
@@ -2149,18 +2143,18 @@ export default function SandboxTest({
                             each, that day's exchange rate and so the price in CAD. */}
                         {(
                           [
-                            [r.first, r.firstRate, r.firstCad, "text-slate-700"],
-                            [r.last, r.lastRate, r.lastCad, "font-semibold text-slate-900"],
+                            [r.first, r.firstRate, r.firstCad, "text-ink-body"],
+                            [r.last, r.lastRate, r.lastCad, "font-semibold text-ink"],
                           ] as const
                         ).map(([at, fx, inCad, look], i) => (
                           <td key={i} className="whitespace-nowrap px-3 py-2 text-right">
                             <span className={`block ${look}`}>{nativeText(at, r.currency)}</span>
                             {r.currency && r.currency !== "CAD" && (
                               <>
-                                <span className="block text-[11px] text-slate-400">
+                                <span className="block text-[11px] text-ink-faint">
                                   {rateText(fx, r.currency)}
                                 </span>
-                                <span className="block text-[11px] font-semibold text-slate-700">
+                                <span className="block text-[11px] font-semibold text-ink-body">
                                   {`${money.format(inCad)} CAD`}
                                 </span>
                               </>
@@ -2173,11 +2167,11 @@ export default function SandboxTest({
                           {r.currency && r.currency !== "CAD" ? (
                             <>
                               <span className={`block ${tone(r.pct)}`}>
-                                <span className="text-[11px] text-slate-400">Price </span>
+                                <span className="text-[11px] text-ink-faint">Price </span>
                                 {pctText(r.pct)}
                               </span>
                               <span className={`block ${tone(r.cadPct)}`}>
-                                <span className="text-[11px] text-slate-400">With FX </span>
+                                <span className="text-[11px] text-ink-faint">With FX </span>
                                 {pctText(r.cadPct)}
                               </span>
                             </>
@@ -2186,7 +2180,7 @@ export default function SandboxTest({
                           )}
                         </td>
                         <td
-                          className={`px-3 py-2 text-right ${r.made === null ? "text-slate-400" : tone(r.made)}`}
+                          className={`px-3 py-2 text-right ${r.made === null ? "text-ink-faint" : tone(r.made)}`}
                         >
                           {r.made === null ? "—" : changeText(r.made)}
                         </td>
@@ -2195,8 +2189,8 @@ export default function SandboxTest({
                         <td colSpan={5} className="p-0">
                           <div className="legend-fold" data-closed={open ? undefined : ""} inert={!open}>
                             <div>
-                              <div className="border-t border-slate-100 bg-slate-50/60 px-3 pb-4 pt-3">
-                                <p className="text-xs text-slate-500">
+                              <div className="border-t border-line-faint bg-surface-sunken/60 px-3 pb-4 pt-3">
+                                <p className="text-xs text-ink-subtle">
                                   {`${reveal?.names[r.symbol] ?? nameOf(r.symbol)}: its price before and over the test, the test shaded.`}
                                 </p>
                                 <div className="mt-2">
@@ -2251,14 +2245,14 @@ export default function SandboxTest({
           {trades.length > 0 && (
             <div
               {...enterSlow(1)}
-              className="rise-in mt-5 overflow-hidden rounded-lg border border-slate-200 bg-white"
+              className="rise-in mt-5 overflow-hidden rounded-lg border border-line bg-surface"
             >
-              <p className="border-b border-slate-100 px-3 py-2.5 text-sm font-semibold text-slate-900">
+              <p className="border-b border-line-faint px-3 py-2.5 text-sm font-semibold text-ink">
                 Actions · {trades.length}
               </p>
               <div className={trades.length > 12 ? "max-h-96 overflow-y-auto" : ""}>
                 <table className="w-full text-sm tabular-nums">
-                  <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500">
+                  <thead className="sticky top-0 bg-surface-sunken text-xs text-ink-subtle">
                     <tr>
                       <th className="px-3 py-2 text-left font-medium">Day</th>
                       <th className="px-3 py-2 text-left font-medium">Action</th>
@@ -2272,23 +2266,19 @@ export default function SandboxTest({
                   <tbody>
                     {trades.map((t, i) => {
                       const cur = currencyOf(t.symbol);
-                      const Mark = t.side === "Bought" ? BuyMark : SellMark;
                       const shown = openTrade === i;
                       const toggle = () => setOpenTrade(shown ? null : i);
                       return (
                         <Fragment key={i}>
                           <tr
                             onClick={t.why ? toggle : undefined}
-                            className={`border-t border-slate-100 ${t.why ? "cursor-pointer hover:bg-slate-50" : ""}`}
+                            className={`border-t border-line-faint ${t.why ? "cursor-pointer hover:bg-surface-sunken" : ""}`}
                           >
-                            <td className="whitespace-nowrap px-3 py-2 text-slate-500">{dayName(t.day - 1)}</td>
+                            <td className="whitespace-nowrap px-3 py-2 text-ink-subtle">{dayName(t.day - 1)}</td>
                             <td className="px-3 py-2">
-                              <span className="flex items-center gap-1.5 text-slate-900">
-                                <Mark className="size-3.5 shrink-0 text-slate-500" />
-                                {t.side === "Bought" ? "Buy" : "Sell"}
-                              </span>
+                              <TradeAction buy={t.side === "Bought"} />
                             </td>
-                            <td className="max-w-48 truncate px-3 py-2 text-slate-900">
+                            <td className="max-w-48 truncate px-3 py-2 text-ink">
                               {reveal?.names[t.symbol] ?? t.name}
                             </td>
                             <td className="px-3 py-2 text-right">{t.shares.toLocaleString("en-CA")}</td>
@@ -2303,9 +2293,7 @@ export default function SandboxTest({
                             <td className="px-3 py-2 text-right">{money.format(cents(t.shares * t.price * t.rate))}</td>
                             <td className="px-3 py-2 text-right">
                               <span className="inline-flex items-center gap-1.5">
-                                <span className={t.auto ? TAG : `${TAG_SHAPE} bg-slate-100 text-slate-600`}>
-                                  {t.auto ? "Strategy" : "Manual"}
-                                </span>
+                                <TradeBy auto={Boolean(t.auto)} />
                                 {t.why && (
                                   <button
                                     type="button"
@@ -2315,7 +2303,7 @@ export default function SandboxTest({
                                     }}
                                     aria-expanded={shown}
                                     aria-label="Why it was made"
-                                    className="rounded-sm text-slate-400"
+                                    className="rounded-sm text-ink-faint"
                                   >
                                     <svg
                                       aria-hidden
@@ -2409,7 +2397,7 @@ export default function SandboxTest({
           <div className="flex items-baseline justify-between gap-4">
             <p className={`flex items-center gap-2 ${SECTION_TITLE}`}>
               {/* A calendar page, its date turning over as the days go by. */}
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-slate-900 shadow-sm ring-1 ring-slate-200">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface text-ink shadow-sm ring-1 ring-line">
                 <svg
                   aria-hidden
                   viewBox="0 0 20 20"
@@ -2426,33 +2414,33 @@ export default function SandboxTest({
               </span>
               <span>
                 Day <Tween value={day} format={dayText} />{" "}
-                <span className="font-normal text-slate-500">
+                <span className="font-normal text-ink-subtle">
                   of {days}
                   {dateOn(day) && <span key={day} className="text-fade-in">{` · ${dateOn(day)}`}</span>}
                 </span>
               </span>
             </p>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-ink-subtle">
               Account{" "}
-              <span className="text-lg font-semibold tabular-nums text-slate-900">
+              <span className="text-lg font-semibold tabular-nums text-ink">
                 <Tween value={value} format={moneyText} />
               </span>
             </p>
           </div>
           {/* How far through the test, filling up day by day. */}
-          <div className="mt-2 h-1.5 overflow-hidden rounded-xs bg-slate-200">
+          <div className="mt-2 h-1.5 overflow-hidden rounded-xs bg-surface-strong">
             <div
-              className="h-full rounded-xs bg-slate-900 transition-[width] duration-[600ms] ease-out"
+              className="h-full rounded-xs bg-inverse transition-[width] duration-[600ms] ease-out"
               style={{ width: `${(day / days) * 100}%` }}
             />
           </div>
           {/* The strategy brought in (kept for the whole test): on (trading for you) or off (you
               trade), how often its summary comes up, and what it did last. */}
           {strategy && (
-            <div className="mt-4 rounded-lg bg-white px-3 py-2.5 shadow-sm">
+            <div className="mt-4 rounded-lg bg-surface px-3 py-2.5 shadow-sm">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`${LABEL} mr-1`}>Strategy</span>
-                <span className="min-w-0 truncate text-sm font-semibold text-slate-900">
+                <span className="min-w-0 truncate text-sm font-semibold text-ink">
                   {strategy.name.trim() || "Untitled strategy"}
                 </span>
                 <span id="summary-every-test" className={`${LABEL} ml-auto`}>
@@ -2495,7 +2483,7 @@ export default function SandboxTest({
                   </button>
                 </div>
               </div>
-              <p className="mt-1.5 text-xs text-slate-500">
+              <p className="mt-1.5 text-xs text-ink-subtle">
                 {auto
                   ? "Auto-trading is on: the strategy trades each day and advances the test."
                   : "Manual trading. Select Start auto-trading to have the strategy trade for you."}
@@ -2503,9 +2491,9 @@ export default function SandboxTest({
               {decision && (
                 <ul
                   key={decision.key}
-                  className="text-fade-in mt-2 space-y-0.5 border-t border-slate-100 pt-2 text-xs text-slate-700"
+                  className="text-fade-in mt-2 space-y-0.5 border-t border-line-faint pt-2 text-xs text-ink-body"
                 >
-                  <li className="text-slate-500">Day {decision.day}:</li>
+                  <li className="text-ink-subtle">Day {decision.day}:</li>
                   {decision.notes.map((n, i) => (
                     <li key={i}>{n.text}</li>
                   ))}
@@ -2574,22 +2562,22 @@ export default function SandboxTest({
                 <AliasName
                   symbol={pick.symbol}
                   name={pick.name}
-                  className="text-base font-semibold text-slate-900"
+                  className="text-base font-semibold text-ink"
                 />
                 {/* Its price, in the currency it trades in, with its symbol as Search has it ("US$67.40"),
                     its code beside it; never squeezed onto more lines, even with the alias box open. */}
                 {unlisted ? (
-                  <p className="shrink-0 whitespace-nowrap rounded-md bg-amber-50 px-2 py-0.5 text-sm font-semibold text-amber-800">
+                  <p className="shrink-0 whitespace-nowrap rounded-md bg-caution-tint px-2 py-0.5 text-sm font-semibold text-caution-strong">
                     Listed {longDay(pick.from)}
                   </p>
                 ) : (
-                  <p className="shrink-0 whitespace-nowrap text-sm text-slate-500">
+                  <p className="shrink-0 whitespace-nowrap text-sm text-ink-subtle">
                     Price{" "}
-                    <span className="text-lg font-semibold tabular-nums text-slate-900">
+                    <span className="text-lg font-semibold tabular-nums text-ink">
                       <Tween value={price} format={priceText} />
                     </span>
                     {pick.currency && (
-                      <span className="ml-1 rounded-sm bg-slate-200 px-1 py-px text-[10px] font-bold text-slate-700">
+                      <span className="ml-1 rounded-sm bg-surface-strong px-1 py-px text-[10px] font-bold text-ink-body">
                         {pick.currency}
                       </span>
                     )}
@@ -2611,7 +2599,7 @@ export default function SandboxTest({
               <div ref={chartTop} className="scroll-mt-24" />
               {/* (Listed late: its chart from its first day, once it has one.) */}
               {unlisted ? (
-                <p className="mt-4 rounded-lg bg-white px-3 py-6 text-center text-sm text-slate-500 shadow-sm">
+                <p className="mt-4 rounded-lg bg-surface px-3 py-6 text-center text-sm text-ink-subtle shadow-sm">
                   {`Not listed yet. It can be traded from ${longDay(pick.from)} (Day ${pick.offset + 1}).`}
                 </p>
               ) : (
@@ -2636,7 +2624,7 @@ export default function SandboxTest({
 
         {/* Where the money is: the cash, what is invested, the account, and the change since
             the last move; then what is held, as a deck of cards. */}
-        <div {...enter(3)} className="rise-in mt-5 border-t border-slate-200 pt-4">
+        <div {...enter(3)} className="rise-in mt-5 border-t border-line pt-4">
           <dl className="mt-0 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
             <Stat
               label="Cash"
@@ -2652,7 +2640,7 @@ export default function SandboxTest({
                           value={wallet[c] ?? 0}
                           format={(x) => nativeText(x, c === "CAD" ? "CAD" : c)}
                         />
-                        {c === "CAD" && <span className="text-[10px] font-bold text-slate-500">CAD</span>}
+                        {c === "CAD" && <span className="text-[10px] font-bold text-ink-subtle">CAD</span>}
                       </span>
                     ))}
                 </span>
@@ -2695,12 +2683,12 @@ export default function SandboxTest({
               key={moneyNote.key}
               role="status"
               className={`notice-in mt-3 flex items-start gap-2 rounded-lg px-3 py-2 text-xs shadow-md ${
-                moneyNote.dividend ? "bg-green-50 text-green-900 ring-1 ring-green-600/25" : "bg-slate-900 text-white"
+                moneyNote.dividend ? "bg-positive-tint text-positive-deep ring-1 ring-positive-soft/25" : "bg-inverse text-on-inverse"
               }`}
             >
               {moneyNote.dividend ? (
                 // A coin dropping into place, turning over as it lands.
-                <DividendMark className="coin-drop mt-px size-4 text-green-700" />
+                <DividendMark className="coin-drop mt-px size-4 text-positive" />
               ) : (
                 <svg
                   aria-hidden
@@ -2720,7 +2708,7 @@ export default function SandboxTest({
                 type="button"
                 onClick={() => setMoneyNote(null)}
                 aria-label="Dismiss"
-                className={`shrink-0 rounded-sm px-1 ${moneyNote.dividend ? "text-green-800/60 hover:text-green-900" : "text-white/70 hover:text-white"}`}
+                className={`shrink-0 rounded-sm px-1 ${moneyNote.dividend ? "text-positive-strong/60 hover:text-positive-deep" : "text-on-inverse/70 hover:text-on-inverse"}`}
               >
                 ×
               </button>
@@ -2820,7 +2808,7 @@ export default function SandboxTest({
           <EaseHeight changeKey={pick.symbol} duration={600}>
             {/* Trading it at the day's price: a ticket to buy and a ticket to sell, side by side
               (where the money is shows once, above the holdings). */}
-            <div className="mt-3 rounded-lg bg-white p-4 shadow-sm">
+            <div className="mt-3 rounded-lg bg-surface p-4 shadow-sm">
               <div className="grid gap-3 sm:grid-cols-2">
                 {(["Bought", "Sold"] as const).map((side) => (
                   <OrderTicket
@@ -2872,7 +2860,7 @@ export default function SandboxTest({
         {/* Moving on: by a day, a week or a month while that many are left; then finishing. */}
         <div
           {...enter(5)}
-          className="rise-in mt-4 flex flex-wrap items-center justify-end gap-y-2 border-t border-slate-200 pt-4"
+          className="rise-in mt-4 flex flex-wrap items-center justify-end gap-y-2 border-t border-line pt-4"
         >
           {/* Leaving the test early (it asks first: nothing done in it is kept). */}
           <button
@@ -2911,7 +2899,7 @@ export default function SandboxTest({
             </button>
           )}
           {pending && (
-            <span className="ml-2 flex items-center gap-2 text-sm text-slate-500">
+            <span className="ml-2 flex items-center gap-2 text-sm text-ink-subtle">
               <DiamondLoader className="size-3.5" />
               Loading…
             </span>
@@ -3029,14 +3017,14 @@ function FxStrip({
   pricePct: number | null;
   cadPct: number | null;
 }) {
-  const tile = "min-w-0 flex-1 rounded-lg bg-white px-3 py-2 shadow-sm ring-1 ring-slate-200";
-  const sign = "shrink-0 self-center text-sm font-semibold text-slate-400";
+  const tile = "min-w-0 flex-1 rounded-lg bg-surface px-3 py-2 shadow-sm ring-1 ring-line";
+  const sign = "shrink-0 self-center text-sm font-semibold text-ink-faint";
   return (
     <div className="mt-3 text-sm tabular-nums">
       <div className="flex items-stretch gap-2">
         <div className={tile}>
           <p
-            className="flex items-center gap-1.5 text-[11px] text-slate-500"
+            className="flex items-center gap-1.5 text-[11px] text-ink-subtle"
             title={
               currency
                 ? `${currencyName(currency)}${usedIn(currency) ? `, used in ${usedIn(currency)}` : ""}`
@@ -3045,32 +3033,32 @@ function FxStrip({
           >
             <span className="truncate">Price in {currency}</span>
           </p>
-          <p className="font-semibold text-slate-900">
+          <p className="font-semibold text-ink">
             <Tween value={price} format={(x) => plainText(x, currency)} />
-            <span className="ml-1 text-[10px] font-bold text-slate-500">{currency}</span>
+            <span className="ml-1 text-[10px] font-bold text-ink-subtle">{currency}</span>
           </p>
         </div>
         <span aria-hidden className={sign}>
           ×
         </span>
         <div className={tile}>
-          <p className="text-[11px] text-slate-500">Exchange rate, Day {day}</p>
-          <p className="font-semibold text-slate-900">
+          <p className="text-[11px] text-ink-subtle">Exchange rate, Day {day}</p>
+          <p className="font-semibold text-ink">
             <Tween value={rate} format={(x) => rateText(x, currency)} />
           </p>
         </div>
         <span aria-hidden className={sign}>
           =
         </span>
-        <div className={`${tile} ring-slate-900`}>
-          <p className="text-[11px] text-slate-500">Price in CAD</p>
-          <p className="font-semibold text-slate-900">
+        <div className={`${tile} ring-ink`}>
+          <p className="text-[11px] text-ink-subtle">Price in CAD</p>
+          <p className="font-semibold text-ink">
             <Tween value={price * rate} format={moneyText} />
           </p>
         </div>
       </div>
       {pricePct !== null && cadPct !== null && (
-        <p className="mt-1.5 flex flex-wrap justify-end gap-x-4 text-xs text-slate-500">
+        <p className="mt-1.5 flex flex-wrap justify-end gap-x-4 text-xs text-ink-subtle">
           <span>
             {`Day ${day}, price alone `}
             <span className={`font-semibold ${tone(pricePct)}`}>
@@ -3114,7 +3102,7 @@ function PickInfo({
       ? Math.min(100, Math.max(0, (f.totalLiabilities / f.totalAssets) * 100))
       : null;
   return (
-    <div className="mt-2 rounded-lg bg-white px-3 py-2.5 shadow-sm">
+    <div className="mt-2 rounded-lg bg-surface px-3 py-2.5 shadow-sm">
       <div className="flex items-center gap-3">
         <span
           className="kind-badge grid size-8 shrink-0 place-items-center rounded-full shadow-sm"
@@ -3123,8 +3111,8 @@ function PickInfo({
           <KindMark kind={pick.kind} className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-slate-900">General info</span>
-          <span className="block truncate text-xs text-slate-500">
+          <span className="block text-sm font-semibold text-ink">General info</span>
+          <span className="block truncate text-xs text-ink-subtle">
             {open
               ? pick.line || "About this pick"
               : (pick.sector ?? (pick.kind === "ETF" ? "A fund" : "Sector unknown"))}
@@ -3139,34 +3127,34 @@ function PickInfo({
         inert={!open}
       >
         <div>
-          <dl className="mt-3 grid gap-x-6 gap-y-2.5 border-t border-slate-100 pt-3 text-xs sm:grid-cols-2">
+          <dl className="mt-3 grid gap-x-6 gap-y-2.5 border-t border-line-faint pt-3 text-xs sm:grid-cols-2">
             <div className="legend-row" style={{ "--d": open ? "60ms" : "0ms" } as React.CSSProperties}>
-              <dt className="text-slate-500">Sector</dt>
-              <dd className="font-semibold text-slate-900">
+              <dt className="text-ink-subtle">Sector</dt>
+              <dd className="font-semibold text-ink">
                 {pick.sector ?? (pick.kind === "ETF" ? "A fund (no NAICS group)" : "Unknown")}
               </dd>
             </div>
             <div className="legend-row" style={{ "--d": open ? "100ms" : "0ms" } as React.CSSProperties}>
-              <dt className="text-slate-500">Industry</dt>
-              <dd className="font-semibold text-slate-900">{pick.industry ?? "—"}</dd>
+              <dt className="text-ink-subtle">Industry</dt>
+              <dd className="font-semibold text-ink">{pick.industry ?? "—"}</dd>
             </div>
             {/* Where it is from, by its country's flag, as the Search page's About has it: where
                 a company is based, or where a fund is listed. */}
             <div className="legend-row" style={{ "--d": open ? "110ms" : "0ms" } as React.CSSProperties}>
-              <dt className="text-slate-500">{pick.kind === "ETF" ? "Listed in" : "Based in"}</dt>
-              <dd className="font-semibold text-slate-900">
+              <dt className="text-ink-subtle">{pick.kind === "ETF" ? "Listed in" : "Based in"}</dt>
+              <dd className="font-semibold text-ink">
                 {pick.place ? <Place place={pick.place} country={pick.country} /> : "—"}
               </dd>
             </div>
             {/* The currency it trades in, and where that currency is from, by its flag. */}
             {pick.currency && (
               <div className="legend-row" style={{ "--d": open ? "120ms" : "0ms" } as React.CSSProperties}>
-                <dt className="text-slate-500">Trades in</dt>
-                <dd className="flex items-center gap-1.5 font-semibold text-slate-900">
+                <dt className="text-ink-subtle">Trades in</dt>
+                <dd className="flex items-center gap-1.5 font-semibold text-ink">
                   <Flag code={pick.currency} className="size-3.5" />
                   {`${pick.currency} · ${currencyName(pick.currency)}`}
                   {usedIn(pick.currency) && (
-                    <span className="font-normal text-slate-500">{`used in ${usedIn(pick.currency)}`}</span>
+                    <span className="font-normal text-ink-subtle">{`used in ${usedIn(pick.currency)}`}</span>
                   )}
                 </dd>
               </div>
@@ -3176,13 +3164,13 @@ function PickInfo({
                 className="legend-row sm:col-span-2"
                 style={{ "--d": open ? "140ms" : "0ms" } as React.CSSProperties}
               >
-                <dt className="text-slate-500">What it does</dt>
-                <dd className="mt-0.5 line-clamp-4 text-slate-700">{pick.about}</dd>
+                <dt className="text-ink-subtle">What it does</dt>
+                <dd className="mt-0.5 line-clamp-4 text-ink-body">{pick.about}</dd>
               </div>
             )}
           </dl>
           <div
-            className="legend-row mt-3 border-t border-slate-100 pt-3"
+            className="legend-row mt-3 border-t border-line-faint pt-3"
             style={{ "--d": open ? "180ms" : "0ms" } as React.CSSProperties}
           >
             {f ? (
@@ -3190,20 +3178,20 @@ function PickInfo({
                 <FigureRow figures={f} />
                 {funded !== null && (
                   <div className="mt-2.5">
-                    <p className="text-xs text-slate-500">Funded by</p>
-                    <div className="mt-1 flex h-2 overflow-hidden rounded-xs bg-slate-200">
+                    <p className="text-xs text-ink-subtle">Funded by</p>
+                    <div className="mt-1 flex h-2 overflow-hidden rounded-xs bg-surface-strong">
                       <div
-                        className="h-full rounded-xs bg-slate-700 transition-[width] duration-700 ease-out"
+                        className="h-full rounded-xs bg-inverse-soft transition-[width] duration-700 ease-out"
                         style={{ width: open ? `${funded}%` : "0%" }}
                       />
                     </div>
-                    <p className="mt-1 flex justify-between text-[11px] tabular-nums text-slate-600">
+                    <p className="mt-1 flex justify-between text-[11px] tabular-nums text-ink-muted">
                       <span>Liabilities {Math.round(funded)}%</span>
                       <span>Equity {100 - Math.round(funded)}%</span>
                     </p>
                   </div>
                 )}
-                <p className="mt-1.5 text-[11px] text-slate-500">
+                <p className="mt-1.5 text-[11px] text-ink-subtle">
                   Today&apos;s figures
                   {f.balanceDate ? ` (balance sheet as of ${figureDay(f.balanceDate)})` : ""}, not from your
                   test&apos;s stretch of time: none are on record for then.
@@ -3245,8 +3233,8 @@ function FigureRow({ figures }: { figures: NonNullable<Figures> }) {
     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs tabular-nums sm:grid-cols-4">
       {items.map(([label, value]) => (
         <div key={label}>
-          <dt className="text-slate-500">{label}</dt>
-          <dd className="text-sm font-semibold text-slate-900">{value}</dd>
+          <dt className="text-ink-subtle">{label}</dt>
+          <dd className="text-sm font-semibold text-ink">{value}</dd>
         </div>
       ))}
     </dl>
@@ -3280,7 +3268,7 @@ function QuitCard({
       className="max-w-sm overflow-hidden p-5"
     >
       <div className="flex items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-red-50 text-red-600">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-negative-tint text-negative">
           <WarnMark className="warn-pop size-5" />
         </span>
         <div>
@@ -3290,12 +3278,12 @@ function QuitCard({
           <p className={SECTION_TITLE}>Leave the test?</p>
         </div>
       </div>
-      <p className="rise-in mt-4 text-sm text-slate-600" style={{ animationDelay: "100ms" }}>
+      <p className="rise-in mt-4 text-sm text-ink-muted" style={{ animationDelay: "100ms" }}>
         Your progress won&apos;t be saved:{" "}
         {day > 1 ? `the ${day - 1} ${day === 2 ? "day" : "days"} gone by` : "this day"}
         {trades ? ` and your ${trades} ${trades === 1 ? "trade" : "trades"}` : ""} will be lost.
       </p>
-      <p className="rise-in mt-2 text-sm text-slate-600" style={{ animationDelay: "170ms" }}>
+      <p className="rise-in mt-2 text-sm text-ink-muted" style={{ animationDelay: "170ms" }}>
         You&apos;ll go back to the set-up with the same picks and choices, ready to start again.
       </p>
       <div className="rise-in mt-5 flex gap-2" style={{ animationDelay: "240ms" }}>
@@ -3351,16 +3339,16 @@ function DaysPassed({ recap, leaving }: { recap: Recap; leaving: boolean }) {
     >
       <div
         data-leaving={leaving || undefined}
-        className="days-passed flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-10 py-7 text-center shadow-xl shadow-slate-900/10"
+        className="days-passed flex flex-col items-center rounded-2xl border border-line bg-surface px-10 py-7 text-center shadow-xl shadow-black/10"
       >
-        <span className="test-mark-live grid size-14 place-items-center rounded-full bg-slate-100 text-slate-900">
+        <span className="test-mark-live grid size-14 place-items-center rounded-full bg-surface-muted text-ink">
           <Mark className="size-7" />
         </span>
         <p className={`mt-3 ${LABEL}`}>{passedText(passed)}</p>
-        <p className="mt-1 text-3xl font-semibold tabular-nums text-slate-900">
+        <p className="mt-1 text-3xl font-semibold tabular-nums text-ink">
           Day <Tween value={after ? to : from} format={dayText} />
         </p>
-        <p className="mt-1 text-sm tabular-nums text-slate-500">
+        <p className="mt-1 text-sm tabular-nums text-ink-subtle">
           from Day {from}
         </p>
       </div>
@@ -3395,18 +3383,18 @@ function Backtesting({
       className="max-w-xs p-6 text-center"
     >
       <div role="status" className="flex flex-col items-center">
-        <ChipMark className="test-mark-busy size-14 text-slate-900" />
-        <p className="mt-5 font-semibold text-slate-900">
+        <ChipMark className="test-mark-busy size-14 text-ink" />
+        <p className="mt-5 font-semibold text-ink">
           Running strategy to completion
         </p>
-        <p className="mt-0.5 truncate text-sm text-slate-500">{name}</p>
-        <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+        <p className="mt-0.5 truncate text-sm text-ink-subtle">{name}</p>
+        <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
           <div
-            className="h-full rounded-full bg-slate-900 transition-[width] duration-300 ease-out"
+            className="h-full rounded-full bg-inverse transition-[width] duration-300 ease-out"
             style={{ width: `${(day / days) * 100}%` }}
           />
         </div>
-        <p className="mt-2 text-xs tabular-nums text-slate-500">
+        <p className="mt-2 text-xs tabular-nums text-ink-subtle">
           Day {day} of {days}
         </p>
         <button
@@ -3428,13 +3416,13 @@ function Considering({ name, day, onStop }: { name: string; day: number; onStop:
   return createPortal(
     <div
       role="status"
-      className="tour-guide fixed inset-x-0 bottom-5 z-40 mx-auto w-[min(26rem,calc(100%-2rem))] rounded-xl border border-slate-200 bg-white/95 p-3 pl-4 shadow-xl shadow-slate-900/10 backdrop-blur"
+      className="tour-guide fixed inset-x-0 bottom-5 z-40 mx-auto w-[min(26rem,calc(100%-2rem))] rounded-xl border border-line bg-surface/95 p-3 pl-4 shadow-xl shadow-black/10 backdrop-blur"
     >
       <div className="flex items-center gap-3">
         <DiamondLoader className="size-4 shrink-0" />
         <p className="min-w-0 flex-1 text-sm">
-          <span className="block truncate font-semibold text-slate-900">{name}</span>
-          <span className="text-slate-500">Considering Day {day}…</span>
+          <span className="block truncate font-semibold text-ink">{name}</span>
+          <span className="text-ink-subtle">Considering Day {day}…</span>
         </p>
         <button
           type="button"
@@ -3444,8 +3432,8 @@ function Considering({ name, day, onStop }: { name: string; day: number; onStop:
           Stop auto-trading
         </button>
       </div>
-      <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-slate-100">
-        <div className="considering-bar h-full rounded-full bg-slate-900" style={{ animationDuration: `${THINK_MS}ms` }} />
+      <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-surface-muted">
+        <div className="considering-bar h-full rounded-full bg-inverse" style={{ animationDuration: `${THINK_MS}ms` }} />
       </div>
     </div>,
     document.body,
@@ -3475,7 +3463,7 @@ function TourGuide({
     <div
       role="status"
       data-leaving={leaving || undefined}
-      className="tour-guide fixed inset-x-0 bottom-5 z-40 mx-auto flex w-[min(30rem,calc(100%-2rem))] items-center gap-3 rounded-xl border border-slate-200 bg-white/95 p-3 pl-4 shadow-xl shadow-slate-900/10 backdrop-blur"
+      className="tour-guide fixed inset-x-0 bottom-5 z-40 mx-auto flex w-[min(30rem,calc(100%-2rem))] items-center gap-3 rounded-xl border border-line bg-surface/95 p-3 pl-4 shadow-xl shadow-black/10 backdrop-blur"
     >
       <div key={at} className="text-fade-in min-w-0 flex-1">
         <p className={`flex items-baseline justify-between gap-3 ${LABEL}`}>
@@ -3486,17 +3474,17 @@ function TourGuide({
         </p>
         <p className="flex items-baseline justify-between gap-3 text-sm">
           <span className="min-w-0 truncate">
-            <span className="font-semibold text-slate-900">{p.name}</span>{" "}
-            <span className="text-slate-500">
+            <span className="font-semibold text-ink">{p.name}</span>{" "}
+            <span className="text-ink-subtle">
               · {p.shares.toLocaleString("en-CA")} {sharesWord(p.shares)}
             </span>
           </span>
           <span className={`shrink-0 font-semibold tabular-nums ${tone(p.gain)}`}>{changeText(p.gain)}</span>
         </p>
-        <p className="flex items-baseline gap-2 text-xs tabular-nums text-slate-500">
+        <p className="flex items-baseline gap-2 text-xs tabular-nums text-ink-subtle">
           <span>
-            {priceOf(p.startPrice)} <span className="text-slate-400">→</span>{" "}
-            <span className="font-semibold text-slate-900">{priceOf(p.endPrice)}</span>
+            {priceOf(p.startPrice)} <span className="text-ink-faint">→</span>{" "}
+            <span className="font-semibold text-ink">{priceOf(p.endPrice)}</span>
           </span>
           <span className={`font-semibold ${tone(p.pricePct)}`}>{pctText(p.pricePct)}</span>
         </p>
@@ -3505,7 +3493,7 @@ function TourGuide({
             <span
               key={i}
               className={`h-1 rounded-xs transition-all duration-500 ease-out ${
-                i === at ? "w-4 bg-slate-900" : i < at ? "w-1.5 bg-slate-400" : "w-1.5 bg-slate-200"
+                i === at ? "w-4 bg-inverse" : i < at ? "w-1.5 bg-track-strong" : "w-1.5 bg-surface-strong"
               }`}
             />
           ))}
@@ -3519,131 +3507,73 @@ function TourGuide({
   );
 }
 
-// Why a strategy did something (lib/strategyRun.ts): the card that did it and how often that card
-// checks, then each of its conditions, ticked or crossed, with its figure that day, and why
-// that pick was chosen.
+// Why a strategy did something (lib/cardRun.ts): the deck's trading cards (its buy, sell and
+// frequency cards, as on the Strategies page), the one that did it lifted and tagged "Used" and the
+// rest greyed out; then that card's name, what it did, each of its conditions, ticked or crossed,
+// with its figure that day, and why that pick was chosen.
+const TRADING_KINDS = ["buy", "sell", "frequency"];
+
 function WhyDetail({ why, deck, className = "" }: { why: Why; deck?: Strategy | null; className?: string }) {
-  // The card shown below the row: the one that did it, until another is clicked.
-  const [picked, setPicked] = useState(why.number !== undefined ? why.number - 1 : -1);
-  const cards = deck && why.number !== undefined ? deck.rules : [];
-  const other = picked >= 0 && picked + 1 !== why.number ? cards[picked] : undefined;
+  const all = deck ? deckCards(deck) : [];
+  const cards = why.cardId !== undefined ? all.filter((c) => TRADING_KINDS.includes(c.kind)) : [];
+  // The row scrolled (if it is wider than its room) to bring the card that did it into view.
+  const usedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = usedRef.current;
+    const row = el?.parentElement;
+    if (!el || !row) return;
+    row.scrollLeft = Math.max(0, el.offsetLeft - row.offsetLeft - (row.clientWidth - el.offsetWidth) / 2);
+  }, [why.cardId]);
   return (
-    <div className={`rounded-md bg-slate-50 px-2.5 py-2 text-xs text-slate-600 ${className}`}>
-      {/* The strategy's cards, as on the Strategies page (the same size): the one that did it lifted,
-          ringed and tagged, the others greyed out. Clicking one shows its rule below. */}
+    <div className={`rounded-md bg-surface-sunken px-2.5 py-2 text-xs text-ink-muted ${className}`}>
       {deck && cards.length > 0 && (
         <div className="-mx-1 mb-2 flex gap-2.5 overflow-x-auto px-1 pb-2 pt-5">
-          {cards.map((r, i) => {
-            const used = i + 1 === why.number;
-            const shown = i === picked;
+          {cards.map((c) => {
+            const used = c.id === why.cardId;
             return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setPicked(i)}
-                aria-pressed={shown}
-                aria-label={`Card ${i + 1}: ${r.name.trim() || "Untitled card"}`}
-                className={`relative shrink-0 rounded-xl transition-[opacity,filter] duration-200 ${
-                  used || shown ? "" : "opacity-45 grayscale hover:opacity-80"
-                } ${shown && !used ? "ring-2 ring-slate-400 ring-offset-2" : ""}`}
+              <div
+                key={c.id}
+                ref={used ? usedRef : undefined}
+                aria-label={`${cardName(c)}${used ? " (made this trade)" : ""}`}
+                className={`shrink-0 transition-[opacity,filter] duration-200 ${used ? "" : "opacity-45 grayscale"}`}
                 style={{ width: CARD_W, height: CARD_H }}
               >
-                <span className="pointer-events-none block size-full">
-                  <DeckDesign value={{ back: deckBack(deck) }}>
-                    <RuleCardFace rule={r} n={i} color={cardColor(deck)} on={used} tag="Used" />
-                  </DeckDesign>
-                </span>
-              </button>
+                <DeckDesign value={{ back: deckBack(deck) }}>
+                  <DeckCardFace card={c} cards={all} color={cardColor(deck)} on={used} tag="Used" />
+                </DeckDesign>
+              </div>
             );
           })}
         </div>
       )}
-      {other && deck ? (
-        <CardRule rule={other} n={picked} deck={deck} />
-      ) : (
+      {/* The card's name; then what it does, and how often it checks. */}
+      <p className="min-w-0 truncate font-semibold text-ink">{why.card}</p>
+      {(why.does || why.check) && <p className="mt-0.5 text-ink-subtle">{[why.does, why.check].filter(Boolean).join(" · ")}</p>}
+      {why.conditions.length > 0 && (
         <>
-          {/* The card: its place in the deck and its name; then what it does, and how often it checks. */}
-          <p className="flex items-center gap-1.5">
-            {why.number !== undefined && (
-              <span className={`${TAG_SHAPE} bg-slate-200 text-slate-700`}>
-                Card {why.number} of {why.of}
-              </span>
-            )}
-            <span className="min-w-0 truncate font-semibold text-slate-900">{why.card}</span>
-          </p>
-          {(why.does || why.check) && (
-            <p className="mt-0.5 text-slate-500">{[why.does, why.check].filter(Boolean).join(" · ")}</p>
-          )}
-          {why.conditions.length > 0 ? (
-            <>
-              {why.conditions.length > 1 && (
-                <p className="mt-1 text-slate-500">
-                  {why.match === "any" ? "Any of these" : "All of these"}
-                  {why.pick ? ` for ${why.pick}` : ""}:
-                </p>
-              )}
-              <ul className="mt-1 space-y-0.5">
-                {why.conditions.map((c, j) => (
-                  <li key={j} className="flex gap-1.5">
-                    <span aria-label={c.met ? "Held" : "Didn't hold"} className={c.met ? "text-green-700" : "text-slate-400"}>
-                      {c.met ? "✓" : "✗"}
-                    </span>
-                    <span>
-                      {capital(c.text)}
-                      {c.now !== null && <span className="tabular-nums text-slate-500"> (it was {c.now})</span>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            why.card !== "The plan" && (
-              <p className="mt-1 text-slate-500">It has no conditions, so it acts every time it checks.</p>
-            )
-          )}
-          {why.chosen && <p className="mt-1 text-slate-500">{why.chosen}</p>}
-        </>
-      )}
-    </div>
-  );
-}
-
-// Another card of the strategy's, clicked among them: its place and name, what it does and how
-// often it checks, and its conditions (as the Strategies page words them). It didn't do this.
-function CardRule({ rule, n, deck }: { rule: Rule; n: number; deck: Strategy }) {
-  const conditions = rule.conditions.map(conditionText);
-  return (
-    <>
-      <p className="flex items-center gap-1.5">
-        <span className={`${TAG_SHAPE} bg-slate-200 text-slate-700`}>
-          Card {n + 1} of {deck.rules.length}
-        </span>
-        <span className="min-w-0 truncate font-semibold text-slate-900">{rule.name.trim() || "Untitled card"}</span>
-      </p>
-      <p className="mt-0.5 text-slate-500">
-        {capital(actionText(rule, deck))} · Checks every {rule.check ?? "day"}
-      </p>
-      {conditions.length > 0 ? (
-        <>
-          {conditions.length > 1 && (
-            <p className="mt-1 text-slate-500">{rule.match === "any" ? "When any of these hold:" : "When all of these hold:"}</p>
+          {why.conditions.length > 1 && (
+            <p className="mt-1 text-ink-subtle">
+              {why.match === "any" ? "Any of these" : "All of these"}
+              {why.pick ? ` for ${why.pick}` : ""}:
+            </p>
           )}
           <ul className="mt-1 space-y-0.5">
-            {conditions.map((c, j) => (
+            {why.conditions.map((c, j) => (
               <li key={j} className="flex gap-1.5">
-                <span aria-hidden className="text-slate-400">
-                  •
+                <span aria-label={c.met ? "Held" : "Didn't hold"} className={c.met ? "text-positive" : "text-ink-faint"}>
+                  {c.met ? "✓" : "✗"}
                 </span>
-                <span>{capital(c)}</span>
+                <span>
+                  {capital(c.text)}
+                  {c.now !== null && <span className="tabular-nums text-ink-subtle"> (it was {c.now})</span>}
+                </span>
               </li>
             ))}
           </ul>
         </>
-      ) : (
-        <p className="mt-1 text-slate-500">It has no conditions, so it acts every time it checks.</p>
       )}
-      <p className="mt-1 text-slate-400">Not used for this action.</p>
-    </>
+      {why.chosen && <p className="mt-1 text-ink-subtle">{why.chosen}</p>}
+    </div>
   );
 }
 
@@ -3655,8 +3585,8 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 function StrategyActs({ actions, deck }: { actions: StrategyAct[]; deck?: Strategy | null }) {
   const [open, setOpen] = useState<number | null>(null);
   return (
-    <div className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-600">
-      <p className="text-xs text-slate-500">What your strategy did</p>
+    <div className="mt-3 border-t border-line-faint pt-3 text-sm text-ink-muted">
+      <p className="text-xs text-ink-subtle">What your strategy did</p>
       <ul
         className={`mt-1 space-y-0.5 ${actions.length > 5 ? "max-h-48 overflow-y-auto pr-1" : ""}`}
       >
@@ -3674,18 +3604,18 @@ function StrategyActs({ actions, deck }: { actions: StrategyAct[]; deck?: Strate
                 disabled={!a.why}
                 onClick={() => setOpen(shown ? null : i)}
                 aria-expanded={a.why ? shown : undefined}
-                className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-slate-50 disabled:hover:bg-transparent"
+                className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-surface-sunken disabled:hover:bg-transparent"
               >
-                <span className="w-12 shrink-0 text-xs tabular-nums text-slate-400">
+                <span className="w-12 shrink-0 text-xs tabular-nums text-ink-faint">
                   Day {a.day}
                 </span>
-                {Mark && <Mark className="size-3.5 shrink-0 text-slate-500" />}
-                <span className="min-w-0 flex-1 text-slate-900">{a.text}</span>
+                {Mark && <Mark className="size-3.5 shrink-0 text-ink-subtle" />}
+                <span className="min-w-0 flex-1 text-ink">{a.text}</span>
                 {a.why && (
                   <svg
                     aria-hidden
                     viewBox="0 0 16 16"
-                    className={`size-3 shrink-0 text-slate-400 transition-transform duration-200 ${shown ? "rotate-180" : ""}`}
+                    className={`size-3 shrink-0 text-ink-faint transition-transform duration-200 ${shown ? "rotate-180" : ""}`}
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="2"
@@ -3782,7 +3712,7 @@ function RecapCard({
   const line = net
     .map((v, i) => `${i ? "L" : "M"}${px(i).toFixed(2)},${py(v).toFixed(2)}`)
     .join("");
-  const color = move >= 0 ? "#15803d" : "#dc2626";
+  const color = move >= 0 ? UP : DOWN;
   const shown = spot ?? values.length - 1;
 
   // Just after it opens, the figures move on.
@@ -3813,15 +3743,15 @@ function RecapCard({
     >
       <div className="p-5">
         <div className="flex items-center gap-3">
-          <span className="test-mark-live grid size-10 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-900">
+          <span className="test-mark-live grid size-10 shrink-0 place-items-center rounded-full bg-surface-muted text-ink">
             <Mark className="size-5" />
           </span>
           <div>
             <p className={`${LABEL}`}>
               {passedText(passed)}
             </p>
-            <p className="text-lg font-semibold tabular-nums text-slate-900">
-              Day {from} <span className="text-slate-400">→</span> Day{" "}
+            <p className="text-lg font-semibold tabular-nums text-ink">
+              Day {from} <span className="text-ink-faint">→</span> Day{" "}
               <Tween value={after ? to : from} format={dayText} />
             </p>
           </div>
@@ -3830,9 +3760,9 @@ function RecapCard({
         <div {...row(0)}>
           <div className="mt-4 flex items-end justify-between gap-4">
             <div>
-              <p className="text-xs text-slate-500">Account value</p>
-              <p className="tabular-nums text-slate-900">
-                {money.format(start)} <span className="text-slate-400">→</span>{" "}
+              <p className="text-xs text-ink-subtle">Account value</p>
+              <p className="tabular-nums text-ink">
+                {money.format(start)} <span className="text-ink-faint">→</span>{" "}
                 <span className="font-semibold">
                   <Tween value={after ? end : start} format={moneyText} />
                 </span>
@@ -3887,7 +3817,7 @@ function RecapCard({
                 />
               </svg>
               <span
-                className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow transition-[left,top] duration-150 ease-out"
+                className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface shadow transition-[left,top] duration-150 ease-out"
                 style={{
                   left: `${px(shown)}%`,
                   top: `${(py(net[shown]) / 36) * 100}%`,
@@ -3895,7 +3825,7 @@ function RecapCard({
                 }}
               />
               <span
-                className={`pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-sm bg-white px-1.5 text-[11px] tabular-nums text-slate-600 shadow-sm transition-[left,opacity] duration-150 ease-out ${
+                className={`pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-sm bg-surface px-1.5 text-[11px] tabular-nums text-ink-muted shadow-sm transition-[left,opacity] duration-150 ease-out ${
                   spot === null ? "opacity-0" : "opacity-100"
                 }`}
                 style={{ left: `${Math.min(Math.max(px(shown), 14), 86)}%` }}
@@ -3908,10 +3838,10 @@ function RecapCard({
 
         {/* How each of the shares held did. */}
         <div {...row(2)}>
-          <div className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-600">
+          <div className="mt-3 border-t border-line-faint pt-3 text-sm text-ink-muted">
             {positions.length ? (
               <>
-                <p className="flex justify-between text-xs text-slate-500">
+                <p className="flex justify-between text-xs text-ink-subtle">
                   <span>Your shares</span>
                   <span>Change · You made (CAD)</span>
                 </p>
@@ -3925,7 +3855,7 @@ function RecapCard({
                       style={{ animationDelay: `${300 + Math.min(i, 8) * 60}ms` }}
                     >
                       <span className="min-w-0 truncate">
-                        <span className="font-medium text-slate-900">{p.name}</span> ·{" "}
+                        <span className="font-medium text-ink">{p.name}</span> ·{" "}
                         {p.shares.toLocaleString("en-CA")} {sharesWord(p.shares)}
                       </span>
                       <span className="flex shrink-0 items-baseline gap-3">
@@ -3933,12 +3863,12 @@ function RecapCard({
                             with the exchange rate's move too, which is what it made in CAD. */}
                         <span className="text-right text-xs leading-tight">
                           <span className={`block ${tone(p.pricePct)}`}>
-                            {p.foreign && <span className="text-slate-400">Price </span>}
+                            {p.foreign && <span className="text-ink-faint">Price </span>}
                             <Tween value={after ? p.pricePct : 0} format={pctText} />
                           </span>
                           {p.foreign && (
                             <span className={`block ${tone(p.pct)}`}>
-                              <span className="text-slate-400">With FX </span>
+                              <span className="text-ink-faint">With FX </span>
                               <Tween value={after ? p.pct : 0} format={pctText} />
                             </span>
                           )}
@@ -3969,13 +3899,13 @@ function RecapCard({
             share's currency, and in the account value above. */}
         {payouts.length > 0 && (
           <div {...row(4)}>
-            <div className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-600">
-              <p className="flex items-center justify-between text-xs text-slate-500">
+            <div className="mt-3 border-t border-line-faint pt-3 text-sm text-ink-muted">
+              <p className="flex items-center justify-between text-xs text-ink-subtle">
                 <span className="flex items-center gap-1.5">
-                  <DividendMark className="coin-drop size-3.5 text-green-700" />
+                  <DividendMark className="coin-drop size-3.5 text-positive" />
                   Dividends received
                 </span>
-                <span className="dividend-pop font-semibold tabular-nums text-green-700" style={{ animationDelay: "350ms" }}>
+                <span className="dividend-pop font-semibold tabular-nums text-positive" style={{ animationDelay: "350ms" }}>
                   +<Tween value={after ? dividendTotal : 0} format={moneyText} />
                 </span>
               </p>
@@ -3987,7 +3917,7 @@ function RecapCard({
                     style={{ animationDelay: `${400 + Math.min(i, 8) * 60}ms` }}
                   >
                     <span className="min-w-0 truncate">
-                      <span className="font-medium text-slate-900">{x.name}</span> · Day {x.day} ·{" "}
+                      <span className="font-medium text-ink">{x.name}</span> · Day {x.day} ·{" "}
                       {x.perShare.toLocaleString("en-CA", {
                         minimumFractionDigits: x.perShare < 1 ? 4 : 2,
                         maximumFractionDigits: x.perShare < 1 ? 4 : 2,
@@ -3995,7 +3925,7 @@ function RecapCard({
                       {x.currency !== "CAD" ? ` ${x.currency}` : ""} × {x.shares.toLocaleString("en-CA")}
                     </span>
                     <span
-                      className="dividend-pop shrink-0 font-semibold text-green-700"
+                      className="dividend-pop shrink-0 font-semibold text-positive"
                       style={{ animationDelay: `${520 + Math.min(i, 8) * 60}ms` }}
                     >
                       +{money.format(payoutCad(x))}
@@ -4009,9 +3939,9 @@ function RecapCard({
 
         {/* Timed: the time it stays, filling up. Else: Continue. */}
         {timed ? (
-          <div className="mt-4 h-1 overflow-hidden rounded-full bg-slate-100">
+          <div className="mt-4 h-1 overflow-hidden rounded-full bg-surface-muted">
             <div
-              className="considering-bar h-full rounded-full bg-slate-900"
+              className="considering-bar h-full rounded-full bg-inverse"
               style={{ animationDuration: `${TIMED_RECAP_MS}ms` }}
             />
           </div>
@@ -4078,12 +4008,12 @@ function FxChart({
   const format = (x: number) => moneyFormatter("CAD", rateDecimals(now)).format(x);
   const change = rates.length > 1 ? (rates[rates.length - 1] / rates[0] - 1) * 100 : null;
   return (
-    <div className="mt-3 rounded-lg bg-white px-3 py-2.5 shadow-sm">
+    <div className="mt-3 rounded-lg bg-surface px-3 py-2.5 shadow-sm">
       <div className="flex items-center gap-3">
         {currency && <Flag code={currency} className="size-6" />}
         <div className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-slate-900">Exchange rate</span>
-          <span className="block truncate text-xs text-slate-500">
+          <span className="block text-sm font-semibold text-ink">Exchange rate</span>
+          <span className="block truncate text-xs text-ink-subtle">
             {`1 ${currency} = ${format(now)} on Day ${day}`}
             {change !== null && <span className={tone(change)}>{` · ${pctText(change)} since Day 1`}</span>}
           </span>
@@ -4092,7 +4022,7 @@ function FxChart({
       </div>
       <div id={id} className="legend-fold" data-closed={open ? undefined : ""} inert={!open}>
         <div>
-          <p className="mt-2 text-xs text-slate-500">
+          <p className="mt-2 text-xs text-ink-subtle">
             {`The value of one ${currency} in Canadian dollars on each trading day. A stronger ${currency} raises the CAD value of ${currency} holdings; a weaker one lowers it, regardless of price movements.`}
           </p>
           <SandboxChart
@@ -4185,9 +4115,9 @@ function ExchangePanel({
     }));
 
   return (
-    <div className="mt-3 rounded-lg bg-white px-3 py-2.5 shadow-sm">
+    <div className="mt-3 rounded-lg bg-surface px-3 py-2.5 shadow-sm">
       <div className="flex items-center gap-3">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-900">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-muted text-ink">
           <svg
             aria-hidden
             viewBox="0 0 20 20"
@@ -4202,7 +4132,7 @@ function ExchangePanel({
           </svg>
         </span>
         <div className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-slate-900">Exchange currency</span>
+          <span className="block text-sm font-semibold text-ink">Exchange currency</span>
         </div>
         <FoldButton open={open} controls={id} onClick={toggle} className="text-xs" />
       </div>
@@ -4216,8 +4146,8 @@ function ExchangePanel({
         }}
       >
         <div style={settled ? { overflow: "visible" } : undefined}>
-          <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 px-0.5 pt-3 pb-0.5 text-sm">
-            <div className="grid gap-1 text-xs text-slate-500">
+          <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line-faint px-0.5 pt-3 pb-0.5 text-sm">
+            <div className="grid gap-1 text-xs text-ink-subtle">
               From
               <span key={`from-${swaps}`} className={swaps ? "fx-swap-from" : ""}>
                 <FilterMenu
@@ -4240,7 +4170,7 @@ function ExchangePanel({
                 setText("");
                 setSwaps((n) => n + 1);
               }}
-              className={`mb-0.5 grid size-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-slate-400 hover:text-slate-900 active:scale-90 ${FOCUS_RING}`}
+              className={`mb-0.5 grid size-8 place-items-center rounded-lg border border-line bg-surface text-ink-body shadow-sm transition hover:border-line-heavy hover:text-ink active:scale-90 ${FOCUS_RING}`}
             >
               <svg
                 aria-hidden
@@ -4256,7 +4186,7 @@ function ExchangePanel({
                 <path d="M3.5 7.5h12M12.5 4.5l3 3-3 3M16.5 12.5h-12M7.5 9.5l-3 3 3 3" />
               </svg>
             </button>
-            <div className="grid gap-1 text-xs text-slate-500">
+            <div className="grid gap-1 text-xs text-ink-subtle">
               To
               <span key={`to-${swaps}`} className={swaps ? "fx-swap-to" : ""}>
                 <FilterMenu
@@ -4267,7 +4197,7 @@ function ExchangePanel({
                 />
               </span>
             </div>
-            <label className="grid min-w-36 flex-1 gap-1 text-xs text-slate-500">
+            <label className="grid min-w-36 flex-1 gap-1 text-xs text-ink-subtle">
               {`Amount in ${from}`}
               <span className="flex gap-1">
                 <input
@@ -4285,7 +4215,7 @@ function ExchangePanel({
                     bump();
                   }}
                   disabled={have <= 0}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:border-slate-400 hover:text-slate-900 active:scale-95 disabled:opacity-40"
+                  className="rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink-body transition hover:border-line-heavy hover:text-ink active:scale-95 disabled:opacity-40"
                 >
                   All
                 </button>
@@ -4322,15 +4252,15 @@ function ExchangePanel({
               </span>
             </button>
           </div>
-          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-subtle">
             <span className="flex items-center gap-1.5">
               <Flag code={from} className="size-3.5" />
-              <span className="font-semibold tabular-nums text-slate-900">
+              <span className="font-semibold tabular-nums text-ink">
                 <Tween value={paid} format={(x) => nativeText(x, from)} />
               </span>
               {" → "}
               <Flag code={to} className="size-3.5" />
-              <span className="font-semibold tabular-nums text-slate-900">
+              <span className="font-semibold tabular-nums text-ink">
                 <Tween value={got} format={(x) => nativeText(x, to)} />
               </span>
             </span>
@@ -4339,14 +4269,14 @@ function ExchangePanel({
             </span>
           </p>
           {exchanges.length > 0 && (
-            <ul className="mt-2 max-h-28 space-y-0.5 overflow-y-auto border-t border-slate-100 pt-2 text-xs text-slate-600">
+            <ul className="mt-2 max-h-28 space-y-0.5 overflow-y-auto border-t border-line-faint pt-2 text-xs text-ink-muted">
               {[...exchanges].reverse().map((e, i) => (
                 <li
                   key={exchanges.length - i}
                   className={`flex justify-between gap-3 tabular-nums ${i === 0 ? "fx-row-in" : ""}`}
                 >
                   <span>{`${dateOn(e.day) ?? `Day ${e.day}`}: ${nativeText(e.paid, e.from)} → ${nativeText(e.got, e.to)}`}</span>
-                  <span className="text-slate-400">{e.auto ? "Share Purchase" : "Currency Exchange"}</span>
+                  <span className="text-ink-faint">{e.auto ? "Share Purchase" : "Currency Exchange"}</span>
                 </li>
               ))}
             </ul>
@@ -4402,7 +4332,7 @@ function FinishCard({
     >
       <div className="p-5">
         <div className="flex items-center gap-3">
-          <span className="test-mark-live grid size-10 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-900">
+          <span className="test-mark-live grid size-10 shrink-0 place-items-center rounded-full bg-surface-muted text-ink">
             <MoonMark className="size-5" />
           </span>
           <div>
@@ -4413,16 +4343,16 @@ function FinishCard({
           </div>
         </div>
 
-        <p {...row(0)} className="rise-in mt-3 text-sm text-slate-600">
+        <p {...row(0)} className="rise-in mt-3 text-sm text-ink-muted">
           {`You traded through all ${days} days. Here's how it went.`}
         </p>
 
         <div {...row(1)}>
-          <div className="mt-4 flex items-end justify-between gap-4 rounded-lg bg-slate-50 px-3 py-2.5">
+          <div className="mt-4 flex items-end justify-between gap-4 rounded-lg bg-surface-sunken px-3 py-2.5">
             <div>
-              <p className="text-xs text-slate-500">Your account</p>
-              <p className="tabular-nums text-slate-900">
-                {money.format(start)} <span className="text-slate-400">→</span>{" "}
+              <p className="text-xs text-ink-subtle">Your account</p>
+              <p className="tabular-nums text-ink">
+                {money.format(start)} <span className="text-ink-faint">→</span>{" "}
                 <span className="font-semibold">
                   <Tween value={after ? end : start} format={moneyText} />
                 </span>
@@ -4525,8 +4455,8 @@ function OrderTicket({
         onClick={() => onStep({ by })}
         className={`group/nudge flex h-8 min-w-12 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-semibold tabular-nums shadow-sm transition duration-200 ease-out motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 motion-safe:active:scale-90 warn-cursor disabled:opacity-35 disabled:shadow-none disabled:hover:translate-y-0 ${
           adding
-            ? "bg-slate-900 text-white hover:bg-slate-700"
-            : "border border-slate-300 bg-white text-slate-700 hover:border-slate-500 hover:text-slate-900"
+            ? "bg-inverse text-on-inverse hover:bg-inverse-soft"
+            : "border border-line-strong bg-surface text-ink-body hover:border-line-heavier hover:text-ink"
         }`}
       >
         <svg
@@ -4557,8 +4487,8 @@ function OrderTicket({
       }}
       className={`group/ticket relative rounded-xl border p-3 transition duration-300 ${
         locked
-          ? "border-slate-100 bg-slate-50/60 hover:border-slate-300"
-          : "border-slate-900/20 shadow-md shadow-slate-900/5"
+          ? "border-line-faint bg-surface-sunken/60 hover:border-line-strong"
+          : "border-ink/20 shadow-md shadow-black/5"
       }`}
     >
       {/* Locked: a soft frosted veil over it, saying so, and a click anywhere on it switches
@@ -4569,9 +4499,9 @@ function OrderTicket({
           type="button"
           onClick={onActivate}
           aria-label={`Switch to ${buying ? "buying" : "selling"}`}
-          className={`group/switch absolute inset-0 z-10 grid cursor-pointer place-items-center rounded-xl bg-white/45 backdrop-blur-[1.5px] transition-colors duration-300 hover:bg-white/25 ${FOCUS_RING}`}
+          className={`group/switch absolute inset-0 z-10 grid cursor-pointer place-items-center rounded-xl bg-surface/45 backdrop-blur-[1.5px] transition-colors duration-300 hover:bg-surface/25 ${FOCUS_RING}`}
         >
-          <span className="switch-in flex items-center gap-2 rounded-lg bg-slate-900/90 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-white shadow-lg shadow-slate-900/20 transition-transform duration-300 ease-[cubic-bezier(0.3,1.5,0.5,1)] group-hover/switch:scale-105">
+          <span className="switch-in flex items-center gap-2 rounded-lg bg-inverse/90 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-on-inverse shadow-lg shadow-black/20 transition-transform duration-300 ease-[cubic-bezier(0.3,1.5,0.5,1)] group-hover/switch:scale-105">
             {/* Two arrows chasing each other round: pointed at, they turn half a circle. */}
             <svg
               aria-hidden
@@ -4591,10 +4521,10 @@ function OrderTicket({
         </button>
       )}
       <div className={`flex items-center justify-between gap-2 transition-opacity duration-300 ${dim}`}>
-        <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
           <span
             className={`grid size-6 place-items-center rounded-md ${
-              buying ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-900"
+              buying ? "bg-inverse text-on-inverse" : "border border-line-strong text-ink"
             }`}
           >
             {buying ? <BuyMark className="size-3.5" /> : <SellMark className="size-3.5" />}
@@ -4606,7 +4536,7 @@ function OrderTicket({
             type="button"
             disabled={!live || most === 0 || size === most}
             onClick={() => onStep({ to: most })}
-            className="rounded-sm bg-slate-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-600 transition hover:bg-slate-200 hover:text-slate-900 active:scale-95 warn-cursor disabled:opacity-40"
+            className="rounded-sm bg-surface-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-ink-muted transition hover:bg-surface-strong hover:text-ink active:scale-95 warn-cursor disabled:opacity-40"
           >
             {buying ? "Max" : "All"} · {most.toLocaleString("en-CA")}
           </button>
@@ -4615,7 +4545,7 @@ function OrderTicket({
             aria-label={`Clear the ${buying ? "buy" : "sell"} order`}
             disabled={!live || !text}
             onClick={() => onStep({ to: 0 })}
-            className={`grid size-6 place-items-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 ${
+            className={`grid size-6 place-items-center rounded-md text-ink-faint transition hover:bg-surface-muted hover:text-ink ${
               text ? "opacity-100" : "pointer-events-none opacity-0"
             }`}
           >
@@ -4653,8 +4583,8 @@ function OrderTicket({
           onChange={(e) => onText(e.target.value)}
           placeholder="0"
           aria-invalid={!can}
-          className={`h-9 w-20 rounded-lg border bg-white px-2 text-center text-sm font-semibold tabular-nums outline-none transition-colors duration-300 [appearance:textfield] disabled:bg-slate-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
-            can ? "border-slate-200 text-slate-900 focus:border-slate-400" : "border-red-300 text-red-600"
+          className={`h-9 w-20 rounded-lg border bg-surface px-2 text-center text-sm font-semibold tabular-nums outline-none transition-colors duration-300 [appearance:textfield] disabled:bg-surface-sunken [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
+            can ? "border-line text-ink focus:border-line-heavy" : "border-negative-edge-strong text-negative"
           }`}
         />
         {nudge(1)}
@@ -4666,19 +4596,19 @@ function OrderTicket({
       <div className={`mt-2 grid text-xs tabular-nums transition-opacity duration-300 ${locked ? dim : ""}`}>
         <p
           aria-hidden={!can || quiet}
-          className={`col-start-1 row-start-1 text-center text-slate-500 transition duration-300 ease-out ${
+          className={`col-start-1 row-start-1 text-center text-ink-subtle transition duration-300 ease-out ${
             can && !quiet ? "" : "-translate-y-1 opacity-0"
           }`}
         >
           {buying ? "Est. cost" : "Est. proceeds"}{" "}
-          <span className="text-sm font-semibold text-slate-900">
+          <span className="text-sm font-semibold text-ink">
             <Tween value={size * price} format={format} />
           </span>{" "}
           ({size.toLocaleString("en-CA")} × {format(price)})
         </p>
         <p
           aria-hidden={can || quiet}
-          className={`col-start-1 row-start-1 flex items-center justify-center gap-1.5 font-medium text-red-600 transition duration-300 ease-out ${
+          className={`col-start-1 row-start-1 flex items-center justify-center gap-1.5 font-medium text-negative transition duration-300 ease-out ${
             can || quiet ? "translate-y-1 opacity-0" : ""
           }`}
         >
@@ -4689,7 +4619,7 @@ function OrderTicket({
         </p>
         <p
           aria-hidden={!quiet}
-          className={`col-start-1 row-start-1 flex items-center justify-center gap-1.5 font-medium text-red-600 transition duration-300 ease-out ${
+          className={`col-start-1 row-start-1 flex items-center justify-center gap-1.5 font-medium text-negative transition duration-300 ease-out ${
             quiet ? "" : "translate-y-1 opacity-0"
           }`}
         >
@@ -4797,7 +4727,7 @@ function ConfirmTrade({
       <div className="flex items-center gap-3">
         <span
           className={`test-mark-live grid size-10 shrink-0 place-items-center rounded-full ${
-            buying ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-900"
+            buying ? "bg-inverse text-on-inverse" : "border border-line-strong bg-surface text-ink"
           }`}
         >
           {buying ? <BuyMark className="size-5" /> : <SellMark className="size-5" />}
@@ -4809,34 +4739,34 @@ function ConfirmTrade({
           <p className={SECTION_TITLE}>
             {buying ? "Buy" : "Sell"} {ask.shares.toLocaleString("en-CA")} {sharesWord(ask.shares)}?
           </p>
-          <p className="text-xs text-slate-500">{ask.name}</p>
+          <p className="text-xs text-ink-subtle">{ask.name}</p>
         </div>
       </div>
 
       <dl className="mt-4 space-y-1.5 text-sm tabular-nums">
         <div {...row(0)}>
           <div className="flex justify-between gap-4">
-            <dt className="text-slate-500">Price per share</dt>
-            <dd className="text-slate-900">{nativeText(price, currency)}</dd>
+            <dt className="text-ink-subtle">Price per share</dt>
+            <dd className="text-ink">{nativeText(price, currency)}</dd>
           </div>
         </div>
         {/* In another currency: today's rate, which turns it into the CAD paid or received. */}
         {foreign && (
           <div {...row(1)}>
             <div className="flex justify-between gap-4">
-              <dt className="text-slate-500">Exchange rate</dt>
-              <dd className="text-slate-900">{rateText(rate, currency)}</dd>
+              <dt className="text-ink-subtle">Exchange rate</dt>
+              <dd className="text-ink">{rateText(rate, currency)}</dd>
             </div>
           </div>
         )}
         <div {...row(1)}>
           <div className="flex justify-between gap-4">
-            <dt className="text-slate-500">{buying ? "Total cost" : "You receive"}</dt>
-            <dd className="text-right font-semibold text-slate-900">
+            <dt className="text-ink-subtle">{buying ? "Total cost" : "You receive"}</dt>
+            <dd className="text-right font-semibold text-ink">
               {ask.shares.toLocaleString("en-CA")} × {nativeText(price, currency)} ={" "}
               <span className="text-base">{nativeText(amount, cur)}</span>
               {foreign && (
-                <span className="block text-xs font-normal text-slate-500">{`≈ ${money.format(total)} CAD`}</span>
+                <span className="block text-xs font-normal text-ink-subtle">{`≈ ${money.format(total)} CAD`}</span>
               )}
             </dd>
           </div>
@@ -4845,17 +4775,17 @@ function ConfirmTrade({
             from CAD for the rest; a sale's money is kept in its currency. */}
         {foreign && buying && payment && (
           <div {...row(2)}>
-            <div className="space-y-0.5 rounded-md bg-slate-50 px-2 py-1.5 text-xs text-slate-600">
+            <div className="space-y-0.5 rounded-md bg-surface-sunken px-2 py-1.5 text-xs text-ink-muted">
               {payment.fromHeld > 0 && (
                 <p className="flex justify-between gap-3">
                   <span>{`From your ${cur} cash`}</span>
-                  <span className="font-semibold text-slate-900">{nativeText(payment.fromHeld, cur)}</span>
+                  <span className="font-semibold text-ink">{nativeText(payment.fromHeld, cur)}</span>
                 </p>
               )}
               {payment.short > 0 && (
                 <p className="flex justify-between gap-3">
                   <span>Exchanged from CAD for you</span>
-                  <span className="font-semibold text-slate-900">
+                  <span className="font-semibold text-ink">
                     {`${money.format(payment.cadPaid)} → ${nativeText(payment.short, cur)}`}
                   </span>
                 </p>
@@ -4865,16 +4795,16 @@ function ConfirmTrade({
         )}
         {foreign && !buying && (
           <div {...row(2)}>
-            <p className="rounded-md bg-slate-50 px-2 py-1.5 text-xs text-slate-600">
+            <p className="rounded-md bg-surface-sunken px-2 py-1.5 text-xs text-ink-muted">
               {`The money is kept in ${cur}, not exchanged back: exchange it to CAD whenever you like.`}
             </p>
           </div>
         )}
         <div {...row(2)}>
-          <div className="flex justify-between gap-4 border-t border-slate-100 pt-1.5">
-            <dt className="text-slate-500">{foreign ? "Cash in CAD" : "Cash"}</dt>
-            <dd className="text-slate-900">
-              {money.format(cad)} <span className="text-slate-400">→</span>{" "}
+          <div className="flex justify-between gap-4 border-t border-line-faint pt-1.5">
+            <dt className="text-ink-subtle">{foreign ? "Cash in CAD" : "Cash"}</dt>
+            <dd className="text-ink">
+              {money.format(cad)} <span className="text-ink-faint">→</span>{" "}
               <span className="font-semibold">
                 <Tween value={after ? cadAfter : cad} format={moneyText} />
               </span>
@@ -4882,9 +4812,9 @@ function ConfirmTrade({
           </div>
           {foreign && (
             <div className="flex justify-between gap-4">
-              <dt className="text-slate-500">{`Cash in ${cur}`}</dt>
-              <dd className="text-slate-900">
-                {nativeText(held, cur)} <span className="text-slate-400">→</span>{" "}
+              <dt className="text-ink-subtle">{`Cash in ${cur}`}</dt>
+              <dd className="text-ink">
+                {nativeText(held, cur)} <span className="text-ink-faint">→</span>{" "}
                 <span className="font-semibold">
                   <Tween value={after ? heldAfter : held} format={(x) => nativeText(x, cur)} />
                 </span>
@@ -4894,9 +4824,9 @@ function ConfirmTrade({
         </div>
         <div {...row(3)}>
           <div className="flex justify-between gap-4">
-            <dt className="text-slate-500">Shares</dt>
-            <dd className="text-slate-900">
-              {shares.toLocaleString("en-CA")} <span className="text-slate-400">→</span>{" "}
+            <dt className="text-ink-subtle">Shares</dt>
+            <dd className="text-ink">
+              {shares.toLocaleString("en-CA")} <span className="text-ink-faint">→</span>{" "}
               <span className="font-semibold">
                 <Tween value={after ? sharesAfter : shares} format={countText} />
               </span>
@@ -4907,20 +4837,20 @@ function ConfirmTrade({
 
       {/* The money, split between cash and shares: sliding from now to after the trade. */}
       <div {...row(4)} className="rise-in mt-3">
-        <div className="flex h-2 overflow-hidden rounded-xs bg-slate-200" aria-hidden>
+        <div className="flex h-2 overflow-hidden rounded-xs bg-surface-strong" aria-hidden>
           <span
-            className="h-full bg-slate-400 transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="h-full bg-track-strong transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
             style={{ width: `${cashShare}%` }}
           />
-          <span className="h-full flex-1 border-l-2 border-white bg-slate-900" />
+          <span className="h-full flex-1 border-l-2 border-surface bg-inverse" />
         </div>
-        <p className="mt-1 flex justify-between text-xs tabular-nums text-slate-500">
+        <p className="mt-1 flex justify-between text-xs tabular-nums text-ink-subtle">
           <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-xs bg-slate-400" />
+            <span className="size-2 rounded-xs bg-track-strong" />
             Cash <Tween value={cashShare} format={(x) => `${Math.round(x)}%`} />
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-xs bg-slate-900" />
+            <span className="size-2 rounded-xs bg-inverse" />
             In shares <Tween value={100 - cashShare} format={(x) => `${Math.round(x)}%`} />
           </span>
         </p>
@@ -4928,7 +4858,7 @@ function ConfirmTrade({
 
       <p
         {...row(5)}
-        className="confirm-warning rise-in mt-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 transition-colors duration-300"
+        className="confirm-warning rise-in mt-4 flex items-center gap-2 rounded-lg bg-caution-tint px-3 py-2 text-xs text-caution-strong transition-colors duration-300"
       >
         <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 shrink-0 overflow-visible">
           <path
@@ -5013,9 +4943,9 @@ function Notice({ message, attempt }: { message: string | null; attempt: number 
         {last && (
           <p
             key={attempt}
-            className="notice-in mt-3 flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+            className="notice-in mt-3 flex items-center gap-2 rounded-lg bg-negative-tint px-3 py-2 text-sm text-negative-strong"
           >
-            <WarnMark className="size-4 text-red-600" />
+            <WarnMark className="size-4 text-negative" />
             {open ? message : last}
           </p>
         )}
@@ -5027,9 +4957,9 @@ function Notice({ message, attempt }: { message: string | null; attempt: number 
 function Stat({ label, value, note }: { label: string; value: React.ReactNode; note?: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="font-semibold tabular-nums text-slate-900">{value}</dd>
-      {note && <dd className="text-xs text-slate-500">{note}</dd>}
+      <dt className="text-ink-subtle">{label}</dt>
+      <dd className="font-semibold tabular-nums text-ink">{value}</dd>
+      {note && <dd className="text-xs text-ink-subtle">{note}</dd>}
     </div>
   );
 }

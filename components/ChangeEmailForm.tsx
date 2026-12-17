@@ -14,12 +14,12 @@ export default function ChangeEmailForm({ current }: { current: string }) {
 
   return (
     <form action={action} className="mt-4 space-y-4" noValidate>
-      <p className="text-sm text-slate-600">
-        Your email is <span className="font-semibold text-slate-900">{state?.success ? state.email : current}</span>.
+      <p className="text-sm text-ink-muted">
+        Your email is <span className="font-semibold text-ink">{state?.success ? state.email : current}</span>.
       </p>
 
       <div>
-        <label htmlFor="email" className="block text-sm font-medium text-slate-700">
+        <label htmlFor="email" className="block text-sm font-medium text-ink-body">
           New email
         </label>
         <input
@@ -37,14 +37,14 @@ export default function ChangeEmailForm({ current }: { current: string }) {
           className={`mt-1 w-full ${field("lg")}`}
         />
         {emailError && (
-          <p id="email-note" className="mt-1 text-sm text-red-600">
+          <p id="email-note" className="mt-1 text-sm text-negative">
             {emailError}
           </p>
         )}
       </div>
 
       <div>
-        <label htmlFor="currentPassword" className="block text-sm font-medium text-slate-700">
+        <label htmlFor="currentPassword" className="block text-sm font-medium text-ink-body">
           Current password
         </label>
         <input
@@ -58,14 +58,14 @@ export default function ChangeEmailForm({ current }: { current: string }) {
           className={`mt-1 w-full ${field("lg")}`}
         />
         {passwordError && (
-          <p id="currentPassword-note" className="mt-1 text-sm text-red-600">
+          <p id="currentPassword-note" className="mt-1 text-sm text-negative">
             {passwordError}
           </p>
         )}
       </div>
 
       {state?.success && (
-        <p role="status" className="text-sm text-green-700">
+        <p role="status" className="text-sm text-positive">
           Email updated. Use your new email the next time you log in.
         </p>
       )}

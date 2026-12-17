@@ -68,11 +68,11 @@ function Step({
   return (
     <section
       id={id}
-      className="rise-in relative mt-6 scroll-mt-24 border-t border-slate-200 pt-6 focus-within:z-10 hover:z-10"
+      className="rise-in relative mt-6 scroll-mt-24 border-t border-line pt-6 focus-within:z-10 hover:z-10"
       style={{ animationDelay: `${delay}ms` }}
     >
       <h2 className={`flex items-center gap-2.5 ${SECTION_TITLE}`}>
-        <span className="grid size-6 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white">
+        <span className="grid size-6 place-items-center rounded-full bg-inverse text-xs font-bold text-on-inverse">
           {n}
         </span>
         {title}
@@ -302,7 +302,7 @@ export default async function SandboxPage({
         aria-hidden={monthlyOn}
       >
         <div className="min-h-0 overflow-hidden">
-          <p className="mt-2 flex items-start gap-2 text-sm text-amber-800">
+          <p className="mt-2 flex items-start gap-2 text-sm text-caution-strong">
             <WarnMark />
             Available for tests of 6 months or longer.
           </p>
@@ -317,7 +317,7 @@ export default async function SandboxPage({
         <StageProvider>
           <div className={CARD}>
             <h1 className={PAGE_TITLE}>Sandbox</h1>
-            <p className="mt-1 text-slate-600">
+            <p className="mt-1 text-ink-muted">
               Test your ideas against real market data.
             </p>
 
@@ -373,7 +373,7 @@ export default async function SandboxPage({
                             <li
                               key={text}
                               className={`start-note flex gap-2.5 rounded-lg px-3 py-2 text-sm ${
-                                startProblem ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"
+                                startProblem ? "bg-negative-tint text-negative-strong" : "bg-caution-tint text-caution-strong"
                               }`}
                               style={{ animationDelay: `${i * 60}ms` }}
                             >
@@ -425,13 +425,13 @@ export default async function SandboxPage({
                           once one is shown below, the same button generates another in its place. */}
                       <div
                         className={`rise-in mt-3 flex flex-wrap items-center gap-4 ${
-                          seeded && !set ? "justify-between rounded-xl bg-slate-50 p-4" : ""
+                          seeded && !set ? "justify-between rounded-xl bg-surface-sunken p-4" : ""
                         }`}
                       >
                         {/* Only when no set could be picked: why, cross-fading in (FadeText). */}
                         {seeded && !set && (
                           <FadeText
-                            className="min-w-0 flex-1 text-sm text-slate-600"
+                            className="min-w-0 flex-1 text-sm text-ink-muted"
                             text={`There aren't ${count} listings trading through a stretch of ${timeframe.label}. Try fewer, or a shorter timeframe.`}
                           />
                         )}

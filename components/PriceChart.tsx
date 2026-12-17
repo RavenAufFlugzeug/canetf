@@ -6,6 +6,7 @@ import RangeTabs from "@/components/RangeTabs";
 import { blend, easeOut, linePath, MORPH_MS, resample, SAMPLES, type Shape } from "@/lib/chartMorph";
 import { listingOf, type Listing } from "@/lib/exchanges";
 import { moneyFormatter, rateDecimals } from "@/lib/money";
+import { DOWN, UP } from "@/lib/chartColors";
 
 // The standard ranges finance sites offer, up to all the daily history there is
 // (HISTORY_PERIOD in search/StockUtils.py keeps everything Yahoo has).
@@ -26,8 +27,6 @@ const HEIGHT = 280;
 const MARGIN = { top: 40, right: 64, bottom: 28, left: 8 };
 // Regular session length (NYSE, Nasdaq, TSX), so a 1D chart mid-day ends partway across.
 const SESSION_MS = 6.5 * 60 * 60 * 1000;
-const UP = "#15803d"; // green-700, matches the Companies table
-const DOWN = "#dc2626"; // red-600
 const BASELINE_HIT_PX = 6; // how close the pointer must be to the previous-close line
 const TIP_PAD = 26; // the tooltip's horizontal padding (px-3) and border, around its text
 
@@ -329,13 +328,13 @@ function ListingChip({
     <span
       tabIndex={0}
       aria-label={label}
-      className="group relative flex items-center gap-1.5 rounded-md px-2 py-1 outline-none transition duration-200 ease-out hover:bg-white hover:shadow-sm hover:shadow-slate-300/60 focus-visible:bg-white focus-visible:shadow-sm focus-visible:ring-2 focus-visible:ring-slate-300 motion-safe:hover:-translate-y-px"
+      className="group relative flex items-center gap-1.5 rounded-md px-2 py-1 outline-none transition duration-200 ease-out hover:bg-surface hover:shadow-sm hover:shadow-line-strong/60 focus-visible:bg-surface focus-visible:shadow-sm focus-visible:ring-2 focus-visible:ring-line-strong motion-safe:hover:-translate-y-px"
     >
       {icon}
       {children}
       <span
         role="tooltip"
-        className="pointer-events-none absolute bottom-full left-0 z-10 mb-2 w-max max-w-64 translate-y-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-600 opacity-0 shadow-lg shadow-slate-300/50 transition duration-200 ease-out group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
+        className="pointer-events-none absolute bottom-full left-0 z-10 mb-2 w-max max-w-64 translate-y-1 rounded-lg border border-line bg-surface px-3 py-2 text-xs leading-relaxed text-ink-muted opacity-0 shadow-lg shadow-line-strong/50 transition duration-200 ease-out group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
       >
         {details}
       </span>
@@ -349,9 +348,9 @@ function ListingChip({
 // strip, a note that the chart's times are local too.
 function ListingStrip({ listing, code, currency }: { listing: Listing; code: string; currency: string | null }) {
   const minute = useSyncExternalStore(subscribeToClock, currentMinute, () => null);
-  const icon = "size-3.5 shrink-0 text-slate-400 transition-colors duration-200 group-hover:text-slate-700 group-focus-visible:text-slate-700";
+  const icon = "size-3.5 shrink-0 text-ink-faint transition-colors duration-200 group-hover:text-ink-body group-focus-visible:text-ink-body";
   const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round" } as const;
-  const divider = <span aria-hidden className="hidden h-3.5 w-px bg-slate-200 sm:block" />;
+  const divider = <span aria-hidden className="hidden h-3.5 w-px bg-surface-strong sm:block" />;
   const city = listing.timeZone.split("/").pop()!.replace(/_/g, " ");
 
   // The time there, split so the figures can be darker than the day and zone.
@@ -378,7 +377,7 @@ function ListingStrip({ listing, code, currency }: { listing: Listing; code: str
 
   return (
     <div className="mt-3">
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1.5 text-xs text-slate-500">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-lg border border-line bg-surface-sunken px-1.5 py-1.5 text-xs text-ink-subtle">
         <ListingChip
           label={`Exchange: ${listing.exchange}`}
           icon={
@@ -389,13 +388,13 @@ function ListingStrip({ listing, code, currency }: { listing: Listing; code: str
           }
           details={
             <>
-              <span className="block font-semibold text-slate-900">{listing.exchange}</span>
+              <span className="block font-semibold text-ink">{listing.exchange}</span>
               Exchange code {code}
               {currency && ` · prices in ${currency}`}
             </>
           }
         >
-          <span className="font-medium text-slate-900">{listing.exchange}</span>
+          <span className="font-medium text-ink">{listing.exchange}</span>
         </ListingChip>
         {divider}
         <ListingChip
@@ -409,12 +408,12 @@ function ListingStrip({ listing, code, currency }: { listing: Listing; code: str
           }
           details={
             <>
-              <span className="block font-semibold text-slate-900">{listing.place ?? `Listed in ${listing.country}`}</span>
+              <span className="block font-semibold text-ink">{listing.place ?? `Listed in ${listing.country}`}</span>
               {listing.about ?? "Where these shares trade. The company itself may be based elsewhere."}
             </>
           }
         >
-          <span className="text-slate-700">{listing.country}</span>
+          <span className="text-ink-body">{listing.country}</span>
         </ListingChip>
         {divider}
         <ListingChip
@@ -433,11 +432,11 @@ function ListingStrip({ listing, code, currency }: { listing: Listing; code: str
           details={
             there ? (
               <>
-                <span className="block font-semibold text-slate-900">
+                <span className="block font-semibold text-ink">
                   {there.time} in {city}
                 </span>
                 <span className="block">{gap}</span>
-                <span className="block text-slate-400">Your time: {yours}</span>
+                <span className="block text-ink-faint">Your time: {yours}</span>
               </>
             ) : (
               `Local time in ${city}`
@@ -447,14 +446,14 @@ function ListingStrip({ listing, code, currency }: { listing: Listing; code: str
           {/* Until the browser takes over, an invisible stand-in holds the clock's place. */}
           {there ? (
             <span>
-              <span className="font-medium tabular-nums text-slate-900">{there.time}</span> {there.rest}
+              <span className="font-medium tabular-nums text-ink">{there.time}</span> {there.rest}
             </span>
           ) : (
             <span className="invisible tabular-nums">00:00 PM Thu · EDT</span>
           )}
         </ListingChip>
       </div>
-      <p className="mt-1.5 px-0.5 text-xs text-slate-500">Chart times are in the exchange&apos;s local time.</p>
+      <p className="mt-1.5 px-0.5 text-xs text-ink-subtle">Chart times are in the exchange&apos;s local time.</p>
     </div>
   );
 }
@@ -591,7 +590,7 @@ export default function PriceChart({
     return (
       <div className="mt-6">
         {rangeButtons}
-        <p className="mt-4 text-slate-600">
+        <p className="mt-4 text-ink-muted">
           {range === "1D" || range === "5D"
             ? "No intraday prices yet. Run update_database in search/ to download them."
             : "No price history yet. Run update_database in search/ to download it."}
@@ -707,18 +706,18 @@ export default function PriceChart({
           they dropped under whenever the change figure grew too long, moving the chart. */}
       <div className="flex flex-col items-start gap-4">
         <div>
-          <p className="text-3xl font-bold text-slate-900">{money.format(latestPrice(history))}</p>
+          <p className="text-3xl font-bold text-ink">{money.format(latestPrice(history))}</p>
           <p className="mt-1 text-sm">
             {/* Mid-switch the figures count from the old range's values to the new ones. */}
             <span
               className={`font-semibold tabular-nums transition-colors duration-300 ${
-                change < 0 ? "text-red-600" : "text-green-700"
+                change < 0 ? "text-negative" : "text-positive"
               }`}
             >
               {signed(change, money.format(Math.abs(change)))} (
               {signed(pct, `${Math.abs(pct).toFixed(2)}%`)})
             </span>{" "}
-            <span key={range} className="chart-fade inline-block text-slate-500">
+            <span key={range} className="chart-fade inline-block text-ink-subtle">
               {series.caption}
             </span>
           </p>
@@ -752,8 +751,8 @@ export default function PriceChart({
           <g key={range} className="chart-fade">
             {y.ticks.map((v) => (
               <g key={v}>
-                <line x1={MARGIN.left} x2={MARGIN.left + plotW} y1={sy(v)} y2={sy(v)} stroke="#e2e8f0" />
-                <text x={MARGIN.left + plotW + 8} y={sy(v)} dy="0.32em" fontSize={12} fill="#64748b">
+                <line x1={MARGIN.left} x2={MARGIN.left + plotW} y1={sy(v)} y2={sy(v)} stroke="var(--theme-line)" />
+                <text x={MARGIN.left + plotW + 8} y={sy(v)} dy="0.32em" fontSize={12} fill="var(--theme-ink-subtle)">
                   {v.toLocaleString("en-CA", {
                     minimumFractionDigits: y.decimals,
                     maximumFractionDigits: y.decimals,
@@ -777,7 +776,7 @@ export default function PriceChart({
                   y={HEIGHT - 8}
                   textAnchor={anchor}
                   fontSize={12}
-                  fill="#64748b"
+                  fill="var(--theme-ink-subtle)"
                 >
                   {t.label}
                 </text>
@@ -794,7 +793,7 @@ export default function PriceChart({
                 strokeDasharray="2 3"
                 className="chart-baseline"
                 style={{
-                  stroke: baselineVisible ? "#475569" : "#94a3b8",
+                  stroke: baselineVisible ? "var(--theme-ink-muted)" : "var(--theme-ink-faint)",
                   strokeWidth: baselineVisible ? 1.5 : 1,
                 }}
               />
@@ -834,18 +833,18 @@ export default function PriceChart({
                 x2={0}
                 y1={MARGIN.top}
                 y2={bottom}
-                stroke="#94a3b8"
+                stroke="var(--theme-ink-faint)"
                 className="chart-follow"
                 style={{ transform: `translateX(${dot.x}px)`, opacity: mode === "price" ? 1 : 0 }}
               />
               <circle
                 r={5}
-                stroke="#fff"
+                stroke="var(--theme-surface)"
                 strokeWidth={2}
                 className="chart-follow"
                 style={{
                   transform: `translate(${dot.x}px, ${dot.y}px)`,
-                  fill: mode === "price" ? color : "#475569",
+                  fill: mode === "price" ? color : "var(--theme-ink-muted)",
                 }}
               />
             </g>
@@ -857,7 +856,7 @@ export default function PriceChart({
             key={`tip-${visits}`}
             aria-live="polite"
             aria-hidden={!hoverVisible}
-            className="chart-tip pointer-events-none absolute overflow-hidden whitespace-nowrap rounded-lg border bg-white px-3 py-1.5 text-sm shadow"
+            className="chart-tip pointer-events-none absolute overflow-hidden whitespace-nowrap rounded-lg border bg-surface px-3 py-1.5 text-sm shadow"
             style={{
               left: tipLeft,
               top: tipTop,
@@ -867,8 +866,8 @@ export default function PriceChart({
             }}
           >
             <span ref={priceTipRef} className="chart-tip-text inline-block" style={tipText(mode === "price")}>
-              <span className="font-semibold text-slate-900">{money.format(shownPoint.close)}</span>{" "}
-              <span className="text-slate-500">{pointLabel(shownPoint)}</span>
+              <span className="font-semibold text-ink">{money.format(shownPoint.close)}</span>{" "}
+              <span className="text-ink-subtle">{pointLabel(shownPoint)}</span>
             </span>
             {series.showBaseline && (
               <span
@@ -876,8 +875,8 @@ export default function PriceChart({
                 className="chart-tip-text inline-block"
                 style={tipText(mode === "baseline")}
               >
-                <span className="font-semibold text-slate-900">Previous close {money.format(baseline)}</span>
-                {series.baselineWhen && <span className="text-slate-500"> · {series.baselineWhen}</span>}
+                <span className="font-semibold text-ink">Previous close {money.format(baseline)}</span>
+                {series.baselineWhen && <span className="text-ink-subtle"> · {series.baselineWhen}</span>}
               </span>
             )}
           </div>
@@ -888,7 +887,7 @@ export default function PriceChart({
       {listing ? (
         <ListingStrip listing={listing} code={exchange!} currency={currency} />
       ) : (
-        <p className="mt-2 text-xs text-slate-500">Times are in the exchange&apos;s local time.</p>
+        <p className="mt-2 text-xs text-ink-subtle">Times are in the exchange&apos;s local time.</p>
       )}
     </div>
   );

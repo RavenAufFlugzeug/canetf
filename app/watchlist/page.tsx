@@ -52,7 +52,7 @@ export default async function WatchlistPage() {
               added={symbols}
             />
             {companies.length === 0 && (
-              <p className="mt-4 text-slate-600">
+              <p className="mt-4 text-ink-muted">
                 Your watch list is empty.
               </p>
             )}
@@ -62,7 +62,7 @@ export default async function WatchlistPage() {
 
       {/* The table (what its icons mean is a pop-up from its Sector heading). */}
       {companies.length > 0 && (
-        <div className="rounded-2xl bg-white shadow">
+        <div className="rounded-2xl bg-surface shadow">
           <WatchlistTable companies={companies} justAdded={justAdded} remove={removeFromWatchlist} />
         </div>
       )}

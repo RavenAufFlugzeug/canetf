@@ -68,11 +68,11 @@ export default function KeyStats({
       {rows.map(([label, value], i) => (
         <div
           key={label}
-          className="rise-in flex justify-between gap-4 border-b border-slate-200 py-2"
+          className="rise-in flex justify-between gap-4 border-b border-line py-2"
           style={{ animationDelay: `${300 + i * 40}ms` }}
         >
-          <dt className="whitespace-nowrap text-slate-600">{label}</dt>
-          <dd className="text-right font-semibold tabular-nums text-slate-900">{value}</dd>
+          <dt className="whitespace-nowrap text-ink-muted">{label}</dt>
+          <dd className="text-right font-semibold tabular-nums text-ink">{value}</dd>
         </div>
       ))}
     </dl>

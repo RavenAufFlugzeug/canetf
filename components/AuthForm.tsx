@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useLayoutEffect, useRef, useState, ViewTransition } from "react";
+import { useActionState, useLayoutEffect, useRef, useState } from "react";
 import { login, signup } from "@/app/actions/auth";
 import DiamondLoader from "@/components/DiamondLoader";
 import { button, field as fieldLook, CARD, PAGE_TITLE, LINK_TEXT } from "@/lib/ui";
@@ -62,36 +62,32 @@ export default function AuthForm({ mode: initial, next }: Props) {
   }
 
   return (
-    // Named "auth-card", like the home page's create-account panel, so following its links
-    // the panel morphs into this card (and back on the way home).
-    <ViewTransition name="auth-card" share="auth-morph">
-      <div ref={card} className={`w-full max-w-md ${CARD}`}>
-        {/* Keyed by the mode, so a switch starts the form afresh and slides it in. */}
-        <div
-          key={`form-${mode}`}
-          className={switched ? (isLogin ? "auth-swap-from-left" : "auth-swap-from-right") : undefined}
-        >
-          <h1 className={PAGE_TITLE}>
-            {isLogin ? "Welcome back" : "Create your account"}
-          </h1>
-          <Fields mode={mode} next={next} />
-        </div>
-
-        <p
-          key={`switch-${mode}`}
-          className={`mt-6 text-center text-sm text-slate-600 ${switched ? "auth-fade" : ""}`}
-        >
-          {isLogin ? "New to LitterBox? " : "Already have an account? "}
-          <button
-            type="button"
-            onClick={() => choose(isLogin ? "signup" : "login")}
-            className={LINK_TEXT}
-          >
-            {isLogin ? "Create an account" : "Log in"}
-          </button>
-        </p>
+    <div ref={card} className={`w-full max-w-md ${CARD}`}>
+      {/* Keyed by the mode, so a switch starts the form afresh and slides it in. */}
+      <div
+        key={`form-${mode}`}
+        className={switched ? (isLogin ? "auth-swap-from-left" : "auth-swap-from-right") : undefined}
+      >
+        <h1 className={PAGE_TITLE}>
+          {isLogin ? "Welcome back" : "Create your account"}
+        </h1>
+        <Fields mode={mode} next={next} />
       </div>
-    </ViewTransition>
+
+      <p
+        key={`switch-${mode}`}
+        className={`mt-6 text-center text-sm text-ink-muted ${switched ? "auth-fade" : ""}`}
+      >
+        {isLogin ? "New to LitterBox? " : "Already have an account? "}
+        <button
+          type="button"
+          onClick={() => choose(isLogin ? "signup" : "login")}
+          className={LINK_TEXT}
+        >
+          {isLogin ? "Create an account" : "Log in"}
+        </button>
+      </p>
+    </div>
   );
 }
 
@@ -106,7 +102,7 @@ function Fields({ mode, next }: { mode: Mode; next?: string }) {
 
   const field = `mt-1 w-full ${fieldLook("lg")}`;
   const label =
-    "block text-sm font-medium text-slate-600 transition-colors group-focus-within/field:text-slate-900";
+    "block text-sm font-medium text-ink-muted transition-colors group-focus-within/field:text-ink";
 
   return (
     <form action={action} className="mt-6 space-y-5" noValidate>
@@ -131,7 +127,7 @@ function Fields({ mode, next }: { mode: Mode; next?: string }) {
           className={field}
         />
         {state?.errors.email && (
-          <p key={state.errors.email} id="email-error" className="shake mt-1 text-sm text-red-600">
+          <p key={state.errors.email} id="email-error" className="shake mt-1 text-sm text-negative">
             {state.errors.email}
           </p>
         )}
@@ -161,7 +157,7 @@ function Fields({ mode, next }: { mode: Mode; next?: string }) {
             onClick={() => setShowPassword((s) => !s)}
             aria-label={showPassword ? "Hide password" : "Show password"}
             aria-pressed={showPassword}
-            className="absolute top-1/2 right-2 mt-0.5 grid size-8 -translate-y-1/2 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-400"
+            className="absolute top-1/2 right-2 mt-0.5 grid size-8 -translate-y-1/2 place-items-center rounded-md text-ink-faint transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-line-heavy"
           >
             <svg
               aria-hidden
@@ -186,14 +182,14 @@ function Fields({ mode, next }: { mode: Mode; next?: string }) {
           </button>
         </div>
         {state?.errors.password ? (
-          <p key={state.errors.password} id="password-error" className="shake mt-1 text-sm text-red-600">
+          <p key={state.errors.password} id="password-error" className="shake mt-1 text-sm text-negative">
             {state.errors.password}
           </p>
         ) : (
           !isLogin && (
             <p
               id="password-hint"
-              className="rise-in mt-1 text-sm text-slate-500"
+              className="rise-in mt-1 text-sm text-ink-subtle"
               style={{ animationDelay: "180ms" }}
             >
               At least 8 characters.
@@ -203,7 +199,7 @@ function Fields({ mode, next }: { mode: Mode; next?: string }) {
       </div>
 
       {state?.errors.form && (
-        <p key={state.errors.form} role="alert" className="shake text-sm text-red-600">
+        <p key={state.errors.form} role="alert" className="shake text-sm text-negative">
           {state.errors.form}
         </p>
       )}

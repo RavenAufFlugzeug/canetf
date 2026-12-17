@@ -7,6 +7,7 @@ import DiamondLoader from "@/components/DiamondLoader";
 import type { CompanyMatch } from "@/lib/db";
 import { field } from "@/lib/ui";
 import { FADE_MS } from "@/lib/motion";
+import PickerOption, { PICKER_MENU } from "@/components/PickerOption";
 
 const DEBOUNCE_MS = 200;
 // The "Searching…" stage always shows for at least this long, so a fast search
@@ -50,7 +51,7 @@ function Highlighted({ name, text }: { name: string; text: string }) {
   return (
     <>
       {name.slice(0, at)}
-      <mark className="rounded-sm bg-slate-200 text-inherit">{name.slice(at, at + text.length)}</mark>
+      <mark className="rounded-sm bg-surface-strong text-inherit">{name.slice(at, at + text.length)}</mark>
       {name.slice(at + text.length)}
     </>
   );
@@ -206,7 +207,7 @@ export default function CompanyPicker({
     <div className="relative mt-4">
       <label
         htmlFor={`${listId}-input`}
-        className={hideLabel ? "sr-only" : "block text-sm font-medium text-slate-700"}
+        className={hideLabel ? "sr-only" : "block text-sm font-medium text-ink-body"}
       >
         {label}
       </label>
@@ -245,21 +246,21 @@ export default function CompanyPicker({
           className={`w-full ${field("lg")} placeholder:normal-case ${byName ? "" : "uppercase"}`}
         />
         {navigating && (
-          <DiamondLoader label="Loading" className="absolute right-3 top-1/2 size-5 -translate-y-1/2 text-slate-500" />
+          <DiamondLoader label="Loading" className="absolute right-3 top-1/2 size-5 -translate-y-1/2 text-ink-subtle" />
         )}
       </div>
 
       {menuMounted && (
         <div
-          className={`picker-menu absolute z-10 mt-1 w-full overflow-hidden rounded-lg border bg-white shadow-lg ${
+          className={`picker-menu absolute z-10 mt-1 w-full ${PICKER_MENU} ${
             menuClosing ? "picker-menu-closing" : ""
           }`}
         >
           {/* Thinking stage: folds open while a search runs, folds away when it answers. */}
           <div className="picker-collapse" data-closed={searching ? undefined : ""} aria-live="polite">
             <div>
-              <p className="flex items-center gap-2 px-4 py-2 text-sm text-slate-500">
-                <DiamondLoader className="size-4 text-slate-500" />
+              <p className="flex items-center gap-2 px-4 py-2 text-sm text-ink-subtle">
+                <DiamondLoader className="size-4 text-ink-subtle" />
                 {searching ? "Searching…" : ""}
               </p>
             </div>
@@ -289,31 +290,21 @@ export default function CompanyPicker({
                   onMouseEnter={() => !leaving && setActive(i)}
                 >
                   <div>
-                    <div
-                      className={`flex justify-between gap-4 px-4 py-2 transition-colors ${
-                        isAdded ? "cursor-default" : "cursor-pointer"
-                      } ${!leaving && i === active ? (isAdded ? "bg-slate-50" : "bg-slate-100") : ""}`}
-                    >
-                      {/* By symbol: the symbol first, then the name. By name: the name
-                          first, the matched part picked out, then the symbol. */}
-                      {byName ? (
-                        <span className="min-w-0 truncate font-semibold text-slate-900">
+                    {/* By symbol: the symbol first, then the name. By name: the name
+                        first, the matched part picked out, then the symbol. */}
+                    <PickerOption
+                      byName={byName}
+                      active={!leaving && i === active}
+                      added={isAdded}
+                      primary={
+                        byName ? (
                           <Highlighted name={row.match.name ?? row.match.symbol} text={query.trim()} />
-                        </span>
-                      ) : (
-                        <span className="font-semibold text-slate-900">{row.match.symbol}</span>
-                      )}
-                      <span className="flex min-w-0 shrink-0 items-center gap-3">
-                        <span className="truncate text-slate-500">
-                          {byName ? row.match.symbol : (row.match.name ?? "")}
-                        </span>
-                        {isAdded && (
-                          <span className="shrink-0 rounded-sm bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                            Added
-                          </span>
-                        )}
-                      </span>
-                    </div>
+                        ) : (
+                          row.match.symbol
+                        )
+                      }
+                      secondary={byName ? row.match.symbol : (row.match.name ?? "")}
+                    />
                   </div>
                 </li>
               );
@@ -322,7 +313,7 @@ export default function CompanyPicker({
 
           <div className="picker-collapse" data-closed={noMatches && !searching ? undefined : ""}>
             <div>
-              <p className="px-4 py-2 text-sm text-slate-500">
+              <p className="px-4 py-2 text-sm text-ink-subtle">
                 {byName
                   ? <>No {etfsOnly ? "ETFs" : "companies or ETFs"} have &ldquo;{query.trim()}&rdquo; in their name.</>
                   : <>No {etfsOnly ? "ETFs" : "companies or ETFs"} start with &ldquo;{query.trim()}&rdquo;.</>}

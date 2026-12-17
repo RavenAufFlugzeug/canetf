@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 import ClassicCardBack, { Fish } from "@/components/ClassicCardBack";
 import MagicCardBack, { Sparkle } from "@/components/MagicCardBack";
 import StrategyCardBack, { Clover } from "@/components/StrategyCardBack";
-import { paletteColor } from "@/components/EtfBreakdown";
+import { paletteColor } from "@/lib/palette";
 import { DEFAULT_BACK, type DeckBackName } from "@/lib/deckBack";
 
 // The design for the card backs and suits inside it, where they don't name one, and the colour for

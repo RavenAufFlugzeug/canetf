@@ -129,7 +129,8 @@ export const LISTING_KINDS = KINDS.filter((k) => k.kind !== "Currency" && k.kind
 // pointed at.
 export function badgeLook(kind: string, naics: NaicsGroup | null) {
   if (naics) return { background: naics.color, color: markOn(naics), glow: naics.color, ring: false };
-  if (kind === "ETF") return { background: "#1e293b", color: "#ffffff", glow: "#1e293b", ring: false };
+  // (A fund's dark slate is a shade lighter in dark mode, so it still shows on the dark: --color-etf-badge in globals.css.)
+  if (kind === "ETF") return { background: "var(--theme-etf-badge)", color: "#ffffff", glow: "var(--theme-etf-badge)", ring: false };
   if (kind === "Rating") return { background: "#334155", color: "#ffffff", glow: "#334155", ring: false };
   if (kind === "Currency") return { background: "#ffffff", color: "#0f172a", glow: "#64748b", ring: true };
   return { background: "oklch(0.80 0 0)", color: "#0f172a", glow: "oklch(0.80 0 0)", ring: false };

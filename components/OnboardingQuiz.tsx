@@ -195,7 +195,7 @@ export default function OnboardingQuiz() {
         </p>
       </div>
       <div
-        className="mt-2 h-1.5 w-full overflow-hidden rounded-xs bg-slate-100"
+        className="mt-2 h-1.5 w-full overflow-hidden rounded-xs bg-surface-muted"
         role="progressbar"
         aria-valuemin={1}
         aria-valuemax={questions.length}
@@ -203,7 +203,7 @@ export default function OnboardingQuiz() {
         aria-label="Questionnaire progress"
       >
         <div
-          className="h-full rounded-xs bg-slate-900 transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="h-full rounded-xs bg-inverse transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -211,12 +211,12 @@ export default function OnboardingQuiz() {
       {/* Keyed by the step, so each question rises in as it comes. */}
       <div key={step} className="rise-in">
         <h1 className={`mt-6 ${PAGE_TITLE}`}>{currentQuestion.title}</h1>
-        <p className="mt-1 text-sm text-slate-600">{getQuestionHint()}</p>
+        <p className="mt-1 text-sm text-ink-muted">{getQuestionHint()}</p>
 
         {currentQuestion.type === "number" && (
           <div className="mt-6">
             <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">$</span>
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle">$</span>
               {/* A plain text field taking digits only (a number field would add the browser's
                   up and down arrows); phones show their number keypad for it. */}
               <input
@@ -233,7 +233,7 @@ export default function OnboardingQuiz() {
             </div>
             {showValidationError &&
               !(typeof selectedAnswer === "number" && Number.isInteger(selectedAnswer) && selectedAnswer > 0) && (
-                <p className="mt-2 text-sm text-red-600">Please enter a positive whole number greater than 0.</p>
+                <p className="mt-2 text-sm text-negative">Please enter a positive whole number greater than 0.</p>
               )}
           </div>
         )}
@@ -257,17 +257,17 @@ export default function OnboardingQuiz() {
                   role={multi ? "checkbox" : "radio"}
                   aria-checked={selected}
                   onClick={() => selectAnswer(option)}
-                  className={`flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left text-slate-900 transition duration-200 ease-out ${FOCUS_RING} ${
+                  className={`flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left text-ink transition duration-200 ease-out ${FOCUS_RING} ${
                     selected
-                      ? "border-slate-900 bg-white font-semibold shadow-md shadow-slate-900/10"
-                      : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+                      ? "border-ink bg-surface font-semibold shadow-md shadow-black/10"
+                      : "border-line bg-surface hover:border-line-strong hover:bg-surface-sunken"
                   }`}
                 >
                   {multi ? (
                     <span
                       aria-hidden
                       className={`grid size-5 shrink-0 place-items-center rounded-sm border transition-colors duration-200 ${
-                        selected ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white"
+                        selected ? "border-ink bg-inverse text-on-inverse" : "border-line-strong bg-surface"
                       }`}
                     >
                       <svg
@@ -286,11 +286,11 @@ export default function OnboardingQuiz() {
                     <span
                       aria-hidden
                       className={`grid size-5 shrink-0 place-items-center rounded-sm border transition-colors duration-200 ${
-                        selected ? "border-slate-900" : "border-slate-300"
+                        selected ? "border-ink" : "border-line-strong"
                       }`}
                     >
                       <span
-                        className={`size-2.5 rounded-xs bg-slate-900 transition duration-200 ${
+                        className={`size-2.5 rounded-xs bg-inverse transition duration-200 ${
                           selected ? "scale-100 opacity-100" : "scale-0 opacity-0"
                         }`}
                       />
@@ -325,7 +325,7 @@ export default function OnboardingQuiz() {
       </div>
 
       {finishStatus === "needsLogin" && (
-        <p role="alert" className="mt-6 text-slate-600">
+        <p role="alert" className="mt-6 text-ink-muted">
           <Link href="/signup?next=/onboarding" className={LINK_TEXT}>
             Create an account
           </Link>{" "}
@@ -338,7 +338,7 @@ export default function OnboardingQuiz() {
       )}
 
       {finishStatus === "error" && (
-        <p role="alert" className="mt-6 text-red-600">
+        <p role="alert" className="mt-6 text-negative">
           Something went wrong saving your answers. Please try again.
         </p>
       )}

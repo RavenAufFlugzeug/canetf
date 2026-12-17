@@ -44,8 +44,8 @@ export default function StrategyMark({ className = "" }: { className?: string })
           itself, its mane, its cheek and its eye. */}
       <g transform="translate(50 95.5) scale(-1.1 1.1) translate(-50 -95.5)">
         <g className="strategy-mark-knight" strokeLinejoin="round" strokeLinecap="round" fill="none">
-          <path d={KNIGHT} fill="white" stroke="white" strokeWidth="13" />
-          <path d={KNIGHT} fill="white" stroke="currentColor" strokeWidth="5" />
+          <path d={KNIGHT} fill="var(--mark-paper, var(--theme-surface))" stroke="var(--mark-paper, var(--theme-surface))" strokeWidth="13" />
+          <path d={KNIGHT} fill="var(--mark-paper, var(--theme-surface))" stroke="currentColor" strokeWidth="5" />
           <path d={MANE} stroke="currentColor" strokeWidth="5" />
           <path d={CHEEK} stroke="currentColor" strokeWidth="4" />
           <circle cx="58.0" cy="34.5" r="3.2" className="fill-current" />

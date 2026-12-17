@@ -1,11 +1,19 @@
 @import "tailwindcss";
 
+/* Dark mode: on while <html> has the class "dark" (set before the page paints, from the choice
+   kept in this browser or else the device's own setting: app/layout.tsx; changed with the
+   navbar's switch, components/ThemeToggle.tsx). `dark:` utilities follow the class. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   /* How long anything takes to fade in or out, everywhere (lib/motion.ts FADE_MS, for the
      timers that wait on one). */
   --fade: 400ms;
-  --background: #ffffff;
-  --foreground: #171717;
+  /* The body's ground and words (the cards' ground in dark mode; pages on the grey ground lend it
+     theirs: body:has(> main.bg-surface-sunken) below). */
+  --background: light-dark(#ffffff, #121a2b);
+  --foreground: light-dark(#171717, #e5e9f0);
+  color-scheme: light;
 }
 
 @theme inline {
@@ -15,11 +23,194 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* The site's colours, by what they are for rather than how dark they are. Each is defined once,
+   with its light-mode and dark-mode value together: light-dark() picks one by the color-scheme
+   where it is used, which is dark while <html> has the class "dark" (below), and light again
+   inside a .keep-light (the playing cards). Tailwind's own palette (slate-900, green-700…) never
+   changes: use it for colours that should stay the same in both modes (a badge's ground, the
+   white on it). Light values match the Tailwind shades they replaced (noted alongside).
+   In code outside a class (an SVG's fill, a style), use the value itself: var(--theme-ink)…
+   - surface: the ground of cards and panels; sunken the page's (and a quiet hover), muted and
+     strong fills inside a card, track the light bars and meters (and a darker one).
+   - ink: words and marks, from strong (headings) through muted (secondary) to ghost (faint).
+   - line: borders, rings and dividers, from faint to heavier.
+   - inverse: the dark ground of a primary button or a tag, with on-inverse words on it (in dark
+     mode they swap, a light button with dark words).
+   - status: positive gains (green), negative losses and errors (red), success (emerald), caution
+     (amber), alert (rose), and the risk scale's mild (lime) and elevated (orange); each with its
+     words' shade, a pale tint for a ground, and an edge. The grades' letters, grade-a and -b.
+   In dark mode the grounds turn dark blue-grey, words light, and the status words take their
+   light shades to read on the dark, their tints deep and their edges a little lighter. */
+/* Tailwind's names for them (bg-surface, text-ink…), each reading its value where it is used
+   (inline), so inside a .keep-light it takes the light one. */
+@theme inline {
+  --color-surface: var(--theme-surface);
+  --color-card-face: var(--theme-card-face);
+  --color-surface-sunken: var(--theme-surface-sunken);
+  --color-surface-muted: var(--theme-surface-muted);
+  --color-surface-strong: var(--theme-surface-strong);
+  --color-track: var(--theme-track);
+  --color-track-strong: var(--theme-track-strong);
+  --color-ink-strong: var(--theme-ink-strong);
+  --color-ink: var(--theme-ink);
+  --color-ink-soft: var(--theme-ink-soft);
+  --color-ink-body: var(--theme-ink-body);
+  --color-ink-muted: var(--theme-ink-muted);
+  --color-ink-subtle: var(--theme-ink-subtle);
+  --color-ink-faint: var(--theme-ink-faint);
+  --color-ink-ghost: var(--theme-ink-ghost);
+  --color-line-faint: var(--theme-line-faint);
+  --color-line: var(--theme-line);
+  --color-line-strong: var(--theme-line-strong);
+  --color-line-heavy: var(--theme-line-heavy);
+  --color-line-heavier: var(--theme-line-heavier);
+  --color-inverse: var(--theme-inverse);
+  --color-inverse-hover: var(--theme-inverse-hover);
+  --color-inverse-soft: var(--theme-inverse-soft);
+  --color-on-inverse: var(--theme-on-inverse);
+  --color-positive: var(--theme-positive);
+  --color-positive-soft: var(--theme-positive-soft);
+  --color-positive-strong: var(--theme-positive-strong);
+  --color-positive-deep: var(--theme-positive-deep);
+  --color-positive-tint: var(--theme-positive-tint);
+  --color-negative: var(--theme-negative);
+  --color-negative-strong: var(--theme-negative-strong);
+  --color-negative-deep: var(--theme-negative-deep);
+  --color-negative-tint: var(--theme-negative-tint);
+  --color-negative-edge: var(--theme-negative-edge);
+  --color-negative-edge-strong: var(--theme-negative-edge-strong);
+  --color-success: var(--theme-success);
+  --color-success-soft: var(--theme-success-soft);
+  --color-success-strong: var(--theme-success-strong);
+  --color-success-tint: var(--theme-success-tint);
+  --color-success-edge: var(--theme-success-edge);
+  --color-caution: var(--theme-caution);
+  --color-caution-soft: var(--theme-caution-soft);
+  --color-caution-strong: var(--theme-caution-strong);
+  --color-caution-tint: var(--theme-caution-tint);
+  --color-caution-tint-strong: var(--theme-caution-tint-strong);
+  --color-caution-edge: var(--theme-caution-edge);
+  --color-caution-edge-strong: var(--theme-caution-edge-strong);
+  --color-alert: var(--theme-alert);
+  --color-alert-soft: var(--theme-alert-soft);
+  --color-alert-tint: var(--theme-alert-tint);
+  --color-alert-edge: var(--theme-alert-edge);
+  --color-mild: var(--theme-mild);
+  --color-mild-tint: var(--theme-mild-tint);
+  --color-mild-edge: var(--theme-mild-edge);
+  --color-elevated: var(--theme-elevated);
+  --color-elevated-tint: var(--theme-elevated-tint);
+  --color-elevated-edge: var(--theme-elevated-edge);
+  --color-grade-a: var(--theme-grade-a);
+  --color-grade-b: var(--theme-grade-b);
+  --color-grade-s: var(--theme-grade-s);
+  --color-kraft: var(--theme-kraft);
+  --color-kraft-deep: var(--theme-kraft-deep);
+  --color-etf-badge: var(--theme-etf-badge);
+  --color-row-highlight: var(--theme-row-highlight);
+}
+
+/* Their values, light and dark, once each. Defined on the page and again on each .keep-light, so
+   light-dark() is worked out there in its own (light) scheme: a value worked out on the page alone
+   would reach the cards already dark. */
+:root,
+.keep-light {
+  --theme-surface: light-dark(#fff, #121a2b);
+  /* A playing card's face (lib/ui.ts CARD_FACE): white, and in dark mode near black, darker than the
+     panels and the page it lies on. */
+  --theme-card-face: light-dark(#fff, #05070d);
+  --theme-surface-sunken: light-dark(oklch(98.4% 0.003 247.858), #0b1020); /* slate-50 */
+  --theme-surface-muted: light-dark(oklch(96.8% 0.007 247.896), #1a2336); /* slate-100 */
+  --theme-surface-strong: light-dark(oklch(92.9% 0.013 255.508), #253047); /* slate-200 */
+  --theme-track: light-dark(oklch(86.9% 0.022 252.894), #344059); /* slate-300 */
+  --theme-track-strong: light-dark(oklch(70.4% 0.04 256.788), #5b6782); /* slate-400 */
+
+  --theme-ink-strong: light-dark(oklch(12.9% 0.042 264.695), #f1f4f8); /* slate-950 */
+  --theme-ink: light-dark(oklch(20.8% 0.042 265.755), #e5e9f0); /* slate-900 */
+  --theme-ink-soft: light-dark(oklch(27.9% 0.041 260.031), #d4dae4); /* slate-800 */
+  --theme-ink-body: light-dark(oklch(37.2% 0.044 257.287), #bfc7d4); /* slate-700 */
+  --theme-ink-muted: light-dark(oklch(44.6% 0.043 257.281), #a3adbf); /* slate-600 */
+  --theme-ink-subtle: light-dark(oklch(55.4% 0.046 257.417), #8590a6); /* slate-500 */
+  --theme-ink-faint: light-dark(oklch(70.4% 0.04 256.788), #5b6782); /* slate-400 */
+  --theme-ink-ghost: light-dark(oklch(86.9% 0.022 252.894), #344059); /* slate-300 */
+
+  --theme-line-faint: light-dark(oklch(96.8% 0.007 247.896), #1a2336); /* slate-100 */
+  --theme-line: light-dark(oklch(92.9% 0.013 255.508), #253047); /* slate-200 */
+  --theme-line-strong: light-dark(oklch(86.9% 0.022 252.894), #344059); /* slate-300 */
+  --theme-line-heavy: light-dark(oklch(70.4% 0.04 256.788), #5b6782); /* slate-400 */
+  --theme-line-heavier: light-dark(oklch(55.4% 0.046 257.417), #8590a6); /* slate-500 */
+
+  --theme-inverse: light-dark(oklch(20.8% 0.042 265.755), #e5e9f0); /* slate-900 */
+  --theme-inverse-hover: light-dark(oklch(27.9% 0.041 260.031), #d4dae4); /* slate-800 */
+  --theme-inverse-soft: light-dark(oklch(37.2% 0.044 257.287), #bfc7d4); /* slate-700 */
+  --theme-on-inverse: light-dark(#fff, #121a2b);
+
+  --theme-positive: light-dark(oklch(52.7% 0.154 150.069), oklch(79.2% 0.209 151.711)); /* green-700 */
+  --theme-positive-soft: light-dark(oklch(62.7% 0.194 149.214), oklch(79.2% 0.209 151.711)); /* green-600 */
+  --theme-positive-strong: light-dark(oklch(44.8% 0.119 151.328), oklch(87.1% 0.15 154.449)); /* green-800 */
+  --theme-positive-deep: light-dark(oklch(39.3% 0.095 152.535), oklch(92.5% 0.084 155.995)); /* green-900 */
+  --theme-positive-tint: light-dark(oklch(98.2% 0.018 155.826), oklch(0.27 0.045 150)); /* green-50 */
+
+  --theme-negative: light-dark(oklch(57.7% 0.245 27.325), oklch(70.4% 0.191 22.216)); /* red-600 */
+  --theme-negative-strong: light-dark(oklch(50.5% 0.213 27.518), oklch(70.4% 0.191 22.216)); /* red-700 */
+  --theme-negative-deep: light-dark(oklch(44.4% 0.177 26.899), oklch(80.8% 0.114 19.571)); /* red-800 */
+  --theme-negative-tint: light-dark(oklch(97.1% 0.013 17.38), oklch(0.27 0.05 20)); /* red-50 */
+  --theme-negative-edge: light-dark(oklch(88.5% 0.062 18.334), oklch(0.4 0.1 22)); /* red-200 */
+  --theme-negative-edge-strong: light-dark(oklch(80.8% 0.114 19.571), oklch(0.5 0.13 22)); /* red-300 */
+
+  --theme-success: light-dark(oklch(50.8% 0.118 165.612), oklch(76.5% 0.177 163.223)); /* emerald-700 */
+  --theme-success-soft: light-dark(oklch(59.6% 0.145 163.225), oklch(76.5% 0.177 163.223)); /* emerald-600 */
+  --theme-success-strong: light-dark(oklch(43.2% 0.095 166.913), oklch(84.5% 0.143 164.978)); /* emerald-800 */
+  --theme-success-tint: light-dark(oklch(97.9% 0.021 166.113), oklch(0.27 0.045 165)); /* emerald-50 */
+  --theme-success-edge: light-dark(oklch(90.5% 0.093 164.15), oklch(0.42 0.08 165)); /* emerald-200 */
+
+  --theme-caution: light-dark(oklch(55.5% 0.163 48.998), oklch(82.8% 0.189 84.429)); /* amber-700 */
+  --theme-caution-soft: light-dark(oklch(66.6% 0.179 58.318), oklch(82.8% 0.189 84.429)); /* amber-600 */
+  --theme-caution-strong: light-dark(oklch(47.3% 0.137 46.201), oklch(87.9% 0.169 91.605)); /* amber-800 */
+  --theme-caution-tint: light-dark(oklch(98.7% 0.022 95.277), oklch(0.28 0.045 80)); /* amber-50 */
+  --theme-caution-tint-strong: light-dark(oklch(96.2% 0.059 95.617), oklch(0.32 0.06 80)); /* amber-100 */
+  --theme-caution-edge: light-dark(oklch(92.4% 0.12 95.746), oklch(0.45 0.08 80)); /* amber-200 */
+  --theme-caution-edge-strong: light-dark(oklch(87.9% 0.169 91.605), oklch(0.55 0.11 80)); /* amber-300 */
+
+  --theme-alert: light-dark(oklch(51.4% 0.222 16.935), oklch(71.2% 0.194 13.428)); /* rose-700 */
+  --theme-alert-soft: light-dark(oklch(58.6% 0.253 17.585), oklch(71.2% 0.194 13.428)); /* rose-600 */
+  --theme-alert-tint: light-dark(oklch(96.9% 0.015 12.422), oklch(0.27 0.05 10)); /* rose-50 */
+  --theme-alert-edge: light-dark(oklch(89.2% 0.058 10.001), oklch(0.42 0.09 10)); /* rose-200 */
+
+  --theme-mild: light-dark(oklch(53.2% 0.157 131.589), oklch(84.1% 0.238 128.85)); /* lime-700 */
+  --theme-mild-tint: light-dark(oklch(98.6% 0.031 120.757), oklch(0.28 0.05 125)); /* lime-50 */
+  --theme-mild-edge: light-dark(oklch(93.8% 0.127 124.321), oklch(0.45 0.1 125)); /* lime-200 */
+
+  --theme-elevated: light-dark(oklch(64.6% 0.222 41.116), oklch(75% 0.183 55.934)); /* orange-600 */
+  --theme-elevated-tint: light-dark(oklch(98% 0.016 73.684), oklch(0.28 0.05 50)); /* orange-50 */
+  --theme-elevated-edge: light-dark(oklch(90.1% 0.076 70.697), oklch(0.45 0.09 50)); /* orange-200 */
+
+  --theme-grade-a: light-dark(oklch(49.1% 0.27 292.581), oklch(70.2% 0.183 293.541)); /* violet-700 */
+  --theme-grade-b: light-dark(oklch(37.9% 0.146 265.522), oklch(80.9% 0.105 251.813)); /* blue-900 */
+  /* The S grade's gold, the same in both modes (its letter and its badge). */
+  --theme-grade-s: #f5a00b;
+
+  /* The logo's cardboard (components/LogoMark.tsx CARDBOARD.left), and its deep brown for words,
+     lighter in dark mode to read on the dark (the home page's label). */
+  --theme-kraft: oklch(0.62 0.1 62);
+  --theme-kraft-deep: light-dark(oklch(0.47 0.07 60), oklch(0.74 0.09 66));
+  /* A fund's badge (lib/kinds.ts): dark slate, a shade lighter in dark mode to show on the dark. */
+  --theme-etf-badge: light-dark(#1e293b, #3d4b66);
+  /* A row just added (@keyframes row-highlight): blue-100, a deep blue in dark mode. */
+  --theme-row-highlight: light-dark(#dbeafe, oklch(0.34 0.08 258));
+
+}
+
+/* Dark mode: the page's color-scheme, which every light-dark() colour above follows (and the
+   browser's own controls, scrollbars and form fields too). */
+html.dark {
+  color-scheme: dark;
+}
+
+/* Things drawn as real objects keep their light colours in dark mode: the playing cards (their
+   white faces and what is printed on them). */
+.keep-light {
+  color-scheme: light;
 }
 
 body {
@@ -32,6 +223,12 @@ body {
    clicked (Log out, the search switch, …), so it shows the pointing hand, like a link.
    In the base layer, so a utility such as cursor-default still wins. */
 @layer base {
+  /* The gap a ring leaves round what it rings (ring-offset-2): the ground's colour, so it reads
+     as a gap in dark mode too (Tailwind's default is white). */
+  * {
+    --tw-ring-offset-color: var(--theme-surface);
+  }
+
   /* Room for the scrollbar is always kept, so the page doesn't shift sideways (navbar and
      all) when it grows tall enough to scroll, or shrinks back: switching between logging in
      and creating an account, opening a description, choosing another company. */
@@ -53,10 +250,10 @@ body {
 }
 
 /* The navbar sits outside the pages (it is built once, in app/layout.tsx), so a page with
-   a light grey background lends it to the whole body, to show through the navbar's frosted
+   a grey (surface-sunken) background lends it to the whole body, to show through the navbar's frosted
    backdrop as it did when the navbar was part of the page. */
-body:has(> main.bg-slate-50) {
-  background: var(--color-slate-50); /* the page's own grey */
+body:has(> main.bg-surface-sunken) {
+  background: var(--theme-surface-sunken); /* the page's own grey */
 }
 
 /* Price chart: the axes and caption fade in when the range changes (components/PriceChart.tsx). */
@@ -274,7 +471,7 @@ body:has(> main.bg-slate-50) {
 
 @keyframes row-highlight {
   from {
-    background-color: #dbeafe; /* blue-100 */
+    background-color: var(--theme-row-highlight);
   }
 }
 
@@ -339,7 +536,7 @@ body:has(> main.bg-slate-50) {
   from {
     opacity: 0;
     translate: 0 -6px;
-    background-color: rgb(15 23 42 / 0.06);
+    background-color: color-mix(in oklab, var(--theme-ink) 6%, transparent);
   }
 }
 
@@ -445,7 +642,7 @@ body:has(> main.bg-slate-50) {
 
 /* The product whose details are showing below the map. */
 .map-node[data-selected] {
-  outline: 2px solid #0f172a;
+  outline: 2px solid var(--theme-ink);
   outline-offset: 2px;
 }
 
@@ -491,16 +688,16 @@ body:has(> main.bg-slate-50) {
 .map-node[data-state="lit"] {
   transform: scale(1.06);
   box-shadow:
-    0 0 0 2px #fff,
-    0 0 0 4px #64748b,
+    0 0 0 2px var(--theme-surface),
+    0 0 0 4px var(--theme-ink-subtle),
     0 10px 22px rgb(15 23 42 / 0.28);
 }
 
 .map-node[data-state="path"] {
   transform: scale(1.02);
   box-shadow:
-    0 0 0 1px #fff,
-    0 0 0 3px #94a3b8,
+    0 0 0 1px var(--theme-surface),
+    0 0 0 3px var(--theme-ink-faint),
     0 4px 10px rgb(15 23 42 / 0.14);
 }
 
@@ -920,7 +1117,7 @@ html[data-company-leaving] .company-view {
 /* A sparkle by an S+: it grows, turns a little and fades, then waits for its next turn. */
 .grade-sparkle {
   opacity: 0;
-  filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.95)) drop-shadow(0 0 3px rgb(186 230 253 / 0.9));
+  filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.6)) drop-shadow(0 0 3px rgb(186 230 253 / 0.9));
   animation: grade-sparkle 2.7s ease-in-out infinite backwards;
 }
 
@@ -1147,7 +1344,7 @@ html[data-company-leaving] .company-view {
 }
 
 .universe-row:hover {
-  background-color: var(--color-slate-50);
+  background-color: var(--theme-surface-sunken);
 }
 
 .universe-row:hover > td:first-child {
@@ -1158,7 +1355,7 @@ html[data-company-leaving] .company-view {
    (.rise-in) would otherwise be displaced while it is picked and play again when it is let go,
    making the last pick flash as another is chosen. */
 .universe-row[data-on] {
-  background-color: color-mix(in oklab, var(--accent) 8%, white);
+  background-color: color-mix(in oklab, var(--accent) 8%, var(--theme-surface));
 }
 
 .universe-row[data-on] > td {
@@ -1171,7 +1368,7 @@ html[data-company-leaving] .company-view {
 
 @keyframes universe-picked {
   from {
-    background-color: color-mix(in oklab, var(--accent) 28%, white);
+    background-color: color-mix(in oklab, var(--accent) 28%, var(--theme-surface));
   }
 }
 
@@ -1207,7 +1404,7 @@ html[data-company-leaving] .company-view {
 .result-row:hover,
 .result-row:focus-visible,
 .result-row[aria-expanded="true"] {
-  background-color: var(--color-slate-50);
+  background-color: var(--theme-surface-sunken);
 }
 
 .result-row:hover > td:first-child,
@@ -1252,7 +1449,7 @@ html[data-company-leaving] .company-view {
 
 @keyframes trade-row-lit {
   from {
-    background-color: var(--color-slate-200);
+    background-color: var(--theme-line);
   }
   to {
     background-color: transparent;
@@ -1485,7 +1682,7 @@ html[data-company-leaving] .company-view {
 }
 
 .confirm-card:has(.confirm-go:hover) .confirm-warning {
-  background-color: var(--color-amber-100);
+  background-color: var(--theme-caution-tint-strong);
 }
 
 .confirm-check {
@@ -1977,21 +2174,36 @@ html[data-company-leaving] .company-view {
   transition: opacity 300ms ease;
 }
 
-nav[data-scrolled] .nav-label {
+/* Folded too where the bar is too narrow for every label (data-narrow, measured by
+   components/NavShell.tsx), and on a phone- or small-tablet-sized screen before that is measured; there
+   they stay folded even when pointed at, as one opening would push the bar past the edge. */
+nav[data-scrolled] .nav-label,
+nav[data-narrow] .nav-label {
   grid-template-columns: 0fr;
 }
 
-nav[data-scrolled] .nav-label-text {
+nav[data-scrolled] .nav-label-text,
+nav[data-narrow] .nav-label-text {
   opacity: 0;
 }
 
-nav[data-scrolled] .group:hover .nav-label,
-nav[data-scrolled] .group:focus-visible .nav-label {
+@media (max-width: 48rem) {
+  nav .nav-label.nav-label {
+    grid-template-columns: 0fr;
+  }
+
+  nav .nav-label-text.nav-label-text {
+    opacity: 0;
+  }
+}
+
+nav[data-scrolled]:not([data-narrow]) .group:hover .nav-label,
+nav[data-scrolled]:not([data-narrow]) .group:focus-visible .nav-label {
   grid-template-columns: 1fr;
 }
 
-nav[data-scrolled] .group:hover .nav-label-text,
-nav[data-scrolled] .group:focus-visible .nav-label-text {
+nav[data-scrolled]:not([data-narrow]) .group:hover .nav-label-text,
+nav[data-scrolled]:not([data-narrow]) .group:focus-visible .nav-label-text {
   opacity: 1;
   transition-delay: 150ms;
 }
@@ -3410,45 +3622,6 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
   }
 }
 
-/* The home page's create-account panel and the login card share a name (app/page.tsx,
-   components/AuthForm.tsx): following the panel's links, it glides and reshapes into the
-   card while the dark panel fades out and the card fades in, and back on the way home. The
-   moving box keeps rounded corners, and each picture stays at its own size, pinned to the
-   box's top and clipped by it, so neither is stretched or zoomed as the shape changes. */
-::view-transition-group(.auth-morph) {
-  animation-duration: 550ms; /* a little longer than a page's fade, to follow the glide */
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-  border-radius: 1rem; /* the panel's and the card's, both rounded-2xl */
-  overflow: clip;
-}
-
-::view-transition-old(.auth-morph),
-::view-transition-new(.auth-morph) {
-  height: 100%;
-  object-fit: none;
-  object-position: 50% 0;
-}
-
-::view-transition-old(.auth-morph) {
-  animation: var(--fade) ease-in both page-out-fade;
-}
-
-::view-transition-new(.auth-morph) {
-  animation: var(--fade) ease-out 170ms both page-in-fade;
-}
-
-@keyframes page-out-fade {
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes page-in-fade {
-  from {
-    opacity: 0;
-  }
-}
-
 ::view-transition-group(site-header) {
   animation: none;
   z-index: 100;
@@ -3750,12 +3923,12 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
 
 @keyframes risk-flash {
   0% {
-    box-shadow: 0 0 0 0 rgb(15 23 42 / 0.45);
-    background: rgb(203 213 225 / 0.45);
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--theme-ink) 45%, transparent);
+    background: color-mix(in oklab, var(--theme-line-strong) 45%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 10px rgb(15 23 42 / 0);
-    background: rgb(203 213 225 / 0);
+    box-shadow: 0 0 0 10px color-mix(in oklab, var(--theme-ink) 0%, transparent);
+    background: color-mix(in oklab, var(--theme-line-strong) 0%, transparent);
   }
 }
 
@@ -4160,9 +4333,9 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
     drop-shadow(0 0 4px oklch(0.88 0.15 85 / 0.7));
 }
 .tag-dropped {
-  color: #475569;
-  background-color: #e2e8f0;
-  box-shadow: 0 0 0 1px rgb(148 163 184 / 0.6);
+  color: var(--theme-ink-muted);
+  background-color: var(--theme-line);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--theme-ink-faint) 60%, transparent);
 }
 .row-dropped {
   animation: drop-out 700ms ease-out 300ms backwards;
@@ -4177,4 +4350,47 @@ nav[data-scrolled] .group:focus-visible .nav-label-text {
   .row-dropped {
     animation: none;
   }
+}
+
+/* The home page's cards, standing behind its box in a fan (components/HomeHeroArt.tsx): each
+   turns about its foot, --i being -1, 0 or 1 from left to right. Pointed at, they spread and rise
+   a little as the cat peeks; clicked, as the lid falls open, they fan right out. Their designs'
+   own motion is paused (they are still pictures), the cat on the Classic one never reacts to the
+   box being pointed at or clicked, and clicks go through them to the box. */
+.home-hero-card {
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  transform: translateX(calc(var(--i) * 34px)) rotate(calc(var(--i) * 11deg));
+  transition: transform 600ms cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+
+.group:is(:hover, :focus-visible, [data-pointed]) .home-hero-card {
+  transform: translate(calc(var(--i) * 52px), -16px) rotate(calc(var(--i) * 17deg));
+}
+
+.group[data-peek] .home-hero-card {
+  transform: translate(calc(var(--i) * 80px), -34px) rotate(calc(var(--i) * 26deg));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-hero-card {
+    transition: none;
+  }
+}
+
+.home-hero-card *,
+.home-hero-card *::before,
+.home-hero-card *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* (The cat's angry mark, which the box's own cat shows when clicked twice.) */
+.home-hero-card .logo-mark-angry {
+  display: none;
+}
+
+/* The middle card stands a little taller than the other two. */
+.home-hero-card:nth-child(2) {
+  translate: 0 -10px;
 }

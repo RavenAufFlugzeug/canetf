@@ -64,7 +64,7 @@ const priceText = (x: number, currency: string | null) => {
   return x.toLocaleString("en-CA", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 };
 const pctText = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(2)}%`;
-const tone = (x: number) => (x > 0 ? "text-green-700" : x < 0 ? "text-red-600" : "text-slate-500");
+const tone = (x: number) => (x > 0 ? "text-positive" : x < 0 ? "text-negative" : "text-ink-subtle");
 const labelOf = (kind: string) => KINDS.find((k) => k.kind === kind)?.label ?? "Other";
 
 // The Sandbox test's investment universe: every listing in the set, to choose the one to
@@ -210,7 +210,7 @@ export default function PickBoard({
         <button
           type="button"
           onClick={() => setSort(sort === down && up ? up : sort === up ? "default" : down)}
-          className={`inline-flex items-center gap-1 transition hover:text-slate-900 ${on ? "text-slate-900" : ""}`}
+          className={`inline-flex items-center gap-1 transition hover:text-ink ${on ? "text-ink" : ""}`}
         >
           {label}
           <span aria-hidden className={`text-[9px] transition ${on ? "opacity-100" : "opacity-0"}`}>
@@ -224,7 +224,7 @@ export default function PickBoard({
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+    <div className="rounded-xl border border-line bg-surface p-3 shadow-sm">
       {/* A search, the filters, and what the badges mean. */}
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-48 flex-1">
@@ -236,7 +236,7 @@ export default function PickBoard({
             stroke="currentColor"
             strokeWidth="1.7"
             strokeLinecap="round"
-            className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-subtle"
           >
             <path d="M8.5 3.5a5 5 0 1 1 0 10 5 5 0 0 1 0-10ZM12.2 12.2 16.5 16.5" />
           </svg>
@@ -260,8 +260,8 @@ export default function PickBoard({
           }}
           className={`group inline-flex ${CONTROL_HEIGHT.xs} items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition duration-200 ${FOCUS_RING} ${
             filtersOpen
-              ? "border-slate-900 bg-slate-900 text-white"
-              : "border-slate-200 bg-white text-slate-900 hover:border-slate-400"
+              ? "border-ink bg-inverse text-on-inverse"
+              : "border-line bg-surface text-ink hover:border-line-heavy"
           }`}
         >
           <svg
@@ -280,7 +280,7 @@ export default function PickBoard({
             <span
               key={tokens.length}
               className={`text-fade-in rounded-sm px-1.5 text-[10px] tabular-nums ${
-                filtersOpen ? "bg-white/20 text-white" : "bg-slate-900 text-white"
+                filtersOpen ? "bg-surface/20 text-on-inverse" : "bg-inverse text-on-inverse"
               }`}
             >
               {tokens.length}
@@ -369,7 +369,7 @@ export default function PickBoard({
                       ).length,
                       swatch: (
                         // The mark alone, without colour: colour is the NAICS group's (the other menu).
-                        <span className="kind-badge grid size-5 shrink-0 place-items-center rounded-full bg-white text-slate-800 ring-1 ring-slate-200">
+                        <span className="kind-badge grid size-5 shrink-0 place-items-center rounded-full bg-surface text-ink-soft ring-1 ring-line">
                           <KindMark kind={k.kind} className="size-3" />
                         </span>
                       ),
@@ -379,7 +379,7 @@ export default function PickBoard({
               />
               <p
                 key={sector}
-                className="text-fade-in min-w-0 flex-1 truncate text-[11px] text-slate-500"
+                className="text-fade-in min-w-0 flex-1 truncate text-[11px] text-ink-subtle"
                 title={kindInfo?.about}
               >
                 {kindInfo ? `${kindInfo.from}: ${kindInfo.about}` : ""}
@@ -413,7 +413,7 @@ export default function PickBoard({
               />
               <p
                 key={naics}
-                className="text-fade-in min-w-0 flex-1 truncate text-[11px] text-slate-500"
+                className="text-fade-in min-w-0 flex-1 truncate text-[11px] text-ink-subtle"
                 title={group?.name}
               >
                 {group ? `${group.name} (NAICS ${group.code.replace("-", "\u2013")})` : ""}
@@ -427,7 +427,7 @@ export default function PickBoard({
       </div>
 
       {/* What is shown, and the filters in use, each removable. */}
-      <div className="mt-2.5 flex min-h-6 flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+      <div className="mt-2.5 flex min-h-6 flex-wrap items-center gap-1.5 border-t border-line-faint pt-2 text-[11px] text-ink-subtle">
         <span key={`${shown.length}-${picks.length}`} className="text-fade-in mr-1">
           {tokens.length ? `Showing ${shown.length} of ${picks.length}` : `${picks.length} listings`} · choose
           one to trade it
@@ -438,10 +438,10 @@ export default function PickBoard({
             type="button"
             onClick={t.clear}
             aria-label={`Remove filter ${t.label}`}
-            className="text-fade-in group inline-flex items-center gap-1 rounded-sm bg-slate-100 py-0.5 pl-2 pr-1.5 font-semibold text-slate-900 transition hover:bg-slate-200"
+            className="text-fade-in group inline-flex items-center gap-1 rounded-sm bg-surface-muted py-0.5 pl-2 pr-1.5 font-semibold text-ink transition hover:bg-surface-strong"
           >
             {t.label}
-            <span aria-hidden className="text-slate-500 transition group-hover:text-slate-900">
+            <span aria-hidden className="text-ink-subtle transition group-hover:text-ink">
               ×
             </span>
           </button>
@@ -498,7 +498,7 @@ export default function PickBoard({
                   <col className="w-16" />
                   <col className="w-24" />
                 </colgroup>
-                <thead className="sticky top-0 z-10 bg-white text-[11px] font-semibold text-slate-500 shadow-[0_1px_0_#e2e8f0]">
+                <thead className="sticky top-0 z-10 bg-surface text-[11px] font-semibold text-ink-subtle shadow-[0_1px_0_var(--theme-line)]">
                   <tr>
                     {heading("Listing", "name", null, "text-left")}
                     {heading("Price", "price-desc", "price-asc")}
@@ -515,7 +515,7 @@ export default function PickBoard({
                         key={p.symbol}
                         onClick={() => onChoose(p.symbol)}
                         data-on={on ? "" : undefined}
-                        className="universe-row group/row kind-hover rise-in cursor-pointer border-t border-slate-100"
+                        className="universe-row group/row kind-hover rise-in cursor-pointer border-t border-line-faint"
                         style={
                           {
                             animationDelay: `${Math.min(i, 12) * 20}ms`,
@@ -543,7 +543,7 @@ export default function PickBoard({
                             <span className="min-w-0 transition duration-300 ease-out group-hover/row:translate-x-0.5">
                               <span
                                 className={`block truncate text-xs ${
-                                  on ? "font-bold text-slate-900" : "font-semibold text-slate-800"
+                                  on ? "font-bold text-ink" : "font-semibold text-ink-soft"
                                 }`}
                               >
                                 {p.name}
@@ -559,13 +559,13 @@ export default function PickBoard({
                         </td>
                         {/* Its price where it trades; in another currency than CAD, under it,
                             its price in CAD at today's rate. */}
-                        <td className="whitespace-nowrap px-2 py-1.5 text-right font-semibold text-slate-900">
+                        <td className="whitespace-nowrap px-2 py-1.5 text-right font-semibold text-ink">
                           <Tween value={p.price} format={(x) => priceText(x, p.currency)} />
                           {p.currency && (
-                            <span className="ml-1 text-[10px] font-bold text-slate-500">{p.currency}</span>
+                            <span className="ml-1 text-[10px] font-bold text-ink-subtle">{p.currency}</span>
                           )}
                           {foreign(p) && (
-                            <span className="block text-[10px] font-medium text-slate-500">
+                            <span className="block text-[10px] font-medium text-ink-subtle">
                               {money.format(p.price * p.rate)} CAD
                             </span>
                           )}
@@ -576,15 +576,15 @@ export default function PickBoard({
                           <span className={`block ${tone(p.move ?? 0)}`}>{p.move === null ? "—" : pctText(p.move)}</span>
                           {foreign(p) && p.cadMove !== null && (
                             <span className={`block text-[10px] ${tone(p.cadMove)}`}>
-                              <span className="font-normal text-slate-400">FX </span>
+                              <span className="font-normal text-ink-faint">FX </span>
                               {pctText(p.cadMove)}
                             </span>
                           )}
                         </td>
-                        <td className="px-2 py-1.5 text-right text-xs text-slate-700">
+                        <td className="px-2 py-1.5 text-right text-xs text-ink-body">
                           {p.held ? p.held.toLocaleString("en-CA") : "—"}
                         </td>
-                        <td className="whitespace-nowrap px-2 py-1.5 text-right text-xs font-semibold text-slate-900">
+                        <td className="whitespace-nowrap px-2 py-1.5 text-right text-xs font-semibold text-ink">
                           {p.held ? money.format(p.held * p.price * p.rate) : "—"}
                         </td>
                       </tr>
@@ -652,15 +652,15 @@ export function FilterMenu({
           setFocus(Math.max(0, options.indexOf(current)));
           setOpen(!open);
         }}
-        className={`group inline-flex ${CONTROL_HEIGHT.xs} min-w-36 items-center gap-2 rounded-lg border bg-white pl-1.5 pr-2.5 text-xs font-semibold text-slate-900 transition duration-200 ${FOCUS_RING} ${
-          open ? "border-slate-900 shadow-sm" : "border-slate-200 hover:border-slate-400"
+        className={`group inline-flex ${CONTROL_HEIGHT.xs} min-w-36 items-center gap-2 rounded-lg border bg-surface pl-1.5 pr-2.5 text-xs font-semibold text-ink transition duration-200 ${FOCUS_RING} ${
+          open ? "border-ink shadow-sm" : "border-line hover:border-line-heavy"
         }`}
       >
         <span key={current.value} className="text-fade-in flex min-w-0 flex-1 items-center gap-2">
-          {current.swatch ?? <span className="size-5 shrink-0 rounded-full bg-slate-100" />}
+          {current.swatch ?? <span className="size-5 shrink-0 rounded-full bg-surface-muted" />}
           <span className="truncate">{current.label}</span>
         </span>
-        <ChevronDownIcon className={`size-3 shrink-0 text-slate-500 transition duration-300 ease-out ${open ? "rotate-180 text-slate-900" : ""}`} />
+        <ChevronDownIcon className={`size-3 shrink-0 text-ink-subtle transition duration-300 ease-out ${open ? "rotate-180 text-ink" : ""}`} />
       </button>
       <ul
         ref={list}
@@ -676,7 +676,7 @@ export function FilterMenu({
           else return;
           e.preventDefault();
         }}
-        className={`sort-menu absolute left-0 top-full z-30 mt-1.5 max-h-80 w-80 origin-top-left overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg shadow-slate-900/10 outline-none ${
+        className={`sort-menu absolute left-0 top-full z-30 mt-1.5 max-h-80 w-80 origin-top-left overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-lg shadow-black/10 outline-none ${
           open ? "" : "pointer-events-none"
         }`}
         data-open={open ? "" : undefined}
@@ -695,10 +695,10 @@ export function FilterMenu({
               onClick={() => choose(o.value)}
               className={`sort-option kind-hover flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition-colors duration-150 ${
                 on
-                  ? "bg-slate-900 text-white"
+                  ? "bg-inverse text-on-inverse"
                   : focus === i
-                    ? "bg-slate-100 text-slate-900"
-                    : "text-slate-700"
+                    ? "bg-surface-muted text-ink"
+                    : "text-ink-body"
               } ${none ? "opacity-45" : ""}`}
               style={{ "--i": Math.min(i, 12) } as React.CSSProperties}
             >
@@ -706,7 +706,7 @@ export function FilterMenu({
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-semibold">{o.label}</span>
                 {o.hint && (
-                  <span className={`block truncate text-[11px] ${on ? "text-white/70" : "text-slate-500"}`}>
+                  <span className={`block truncate text-[11px] ${on ? "text-on-inverse/70" : "text-ink-subtle"}`}>
                     {o.hint}
                   </span>
                 )}
@@ -714,7 +714,7 @@ export function FilterMenu({
               {o.count !== undefined && (
                 <span
                   className={`shrink-0 rounded-sm px-1.5 text-[10px] font-bold tabular-nums ${
-                    on ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                    on ? "bg-surface/20 text-on-inverse" : "bg-surface-muted text-ink-muted"
                   }`}
                 >
                   {o.count === 0 ? "none" : o.count}

@@ -180,16 +180,16 @@ export default function SandboxChooser({
                     <div
                       key={previewKey}
                       data-out={closing ? "" : undefined}
-                      className="chosen-preview rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                      className="chosen-preview rounded-xl border border-line bg-surface p-4 shadow-sm"
                     >
                       {found === "loading" ? (
-                        <p className="flex items-center gap-2 text-sm text-slate-500">
+                        <p className="flex items-center gap-2 text-sm text-ink-subtle">
                           <DiamondLoader className="size-3.5" />
                           Loading {asked}…
                         </p>
                       ) : found === "none" ? (
                         <div className="flex items-center justify-between gap-3">
-                          <p className="text-sm text-slate-600">{asked} can&apos;t be added.</p>
+                          <p className="text-sm text-ink-muted">{asked} can&apos;t be added.</p>
                           <button type="button" onClick={clear} className={button("secondary", "xs")}>
                             Clear
                           </button>
@@ -204,11 +204,11 @@ export default function SandboxChooser({
                               <KindMark kind={found.kind} className="size-4" />
                             </span>
                             <div className="min-w-0 flex-1">
-                              <p className="font-semibold text-slate-900">
-                                {found.name} <span className="text-sm font-normal text-slate-500">{found.symbol}</span>
+                              <p className="font-semibold text-ink">
+                                {found.name} <span className="text-sm font-normal text-ink-subtle">{found.symbol}</span>
                               </p>
-                              {found.line && <p className="text-xs text-slate-500">{found.line}</p>}
-                              <p className="mt-0.5 text-xs text-slate-500">
+                              {found.line && <p className="text-xs text-ink-subtle">{found.line}</p>}
+                              <p className="mt-0.5 text-xs text-ink-subtle">
                                 {[
                                   found.trades && `Trades on ${found.trades}`,
                                   found.currency,
@@ -243,11 +243,11 @@ export default function SandboxChooser({
         </div>
       )}
       {rows.length ? (
-        <ul className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+        <ul className="overflow-hidden rounded-lg border border-line bg-surface">
           {rows.map((r, i) => (
             <li key={r.symbol} data-out={going.includes(r.symbol) ? "" : undefined} className="chosen-row grid">
               <div className="min-h-0 overflow-hidden">
-                <div className={`flex items-center gap-3 px-3 py-2.5 ${i ? "border-t border-slate-100" : ""}`}>
+                <div className={`flex items-center gap-3 px-3 py-2.5 ${i ? "border-t border-line-faint" : ""}`}>
                   <span
                     className="grid size-8 shrink-0 place-items-center rounded-full shadow-sm"
                     style={{ background: r.color, color: r.mark }}
@@ -255,14 +255,14 @@ export default function SandboxChooser({
                     <KindMark kind={r.kind} className="size-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-slate-900">
+                    <span className="block truncate text-sm font-semibold text-ink">
                       {r.name}
-                      <span className="ml-1.5 text-xs font-normal text-slate-500">{r.symbol}</span>
+                      <span className="ml-1.5 text-xs font-normal text-ink-subtle">{r.symbol}</span>
                     </span>
-                    {r.line && <span className="block truncate text-xs text-slate-500">{r.line}</span>}
+                    {r.line && <span className="block truncate text-xs text-ink-subtle">{r.line}</span>}
                   </span>
-                  <span className="hidden shrink-0 text-right text-xs tabular-nums text-slate-500 sm:block">
-                    <span className="block font-semibold text-slate-700">{r.currency}</span>
+                  <span className="hidden shrink-0 text-right text-xs tabular-nums text-ink-subtle sm:block">
+                    <span className="block font-semibold text-ink-body">{r.currency}</span>
                     {r.marketCap ? compact.format(r.marketCap) : ""}
                   </span>
                   <button

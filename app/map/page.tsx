@@ -61,7 +61,7 @@ export default async function MapPage({
             strokeWidth="1.5"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className="size-3 text-slate-500 transition duration-300 ease-out group-hover:text-slate-900 motion-safe:group-hover:-translate-x-0.5"
+            className="size-3 text-ink-subtle transition duration-300 ease-out group-hover:text-ink motion-safe:group-hover:-translate-x-0.5"
           >
             <path d="M7.5 2.5 4 6l3.5 3.5" />
           </svg>
@@ -79,7 +79,7 @@ export default async function MapPage({
 
         {etf && tree ? (
           // Keyed by symbol, so each newly chosen ETF plays its entrance.
-          <div key={`map-${etf.symbol}`} className="mt-6 border-t border-slate-200 pt-6">
+          <div key={`map-${etf.symbol}`} className="mt-6 border-t border-line pt-6">
             <div className="rise-in flex items-center gap-3">
               {/* Its badge, as on the Search page: its sector's colour and its kind's mark. */}
               <KindBadge
@@ -93,7 +93,7 @@ export default async function MapPage({
               <p className={SECTION_TITLE}>
                 {/* Name, then the ticker on its own line, so a long name never splits them. */}
                 {etf.name ?? etf.symbol}
-                <span className="block text-base font-normal text-slate-500">{etf.symbol}</span>
+                <span className="block text-base font-normal text-ink-subtle">{etf.symbol}</span>
               </p>
               {/* Its risk rating, opening the Search page's explanation of it. */}
               {tree.details?.risk && (
@@ -143,7 +143,7 @@ export default async function MapPage({
             )}
           </div>
         ) : (
-          <p className="rise-in mt-4 text-slate-600">
+          <p className="rise-in mt-4 text-ink-muted">
             {!chosen
               ? "Enter an ETF's symbol to map everything inside it."
               : etf

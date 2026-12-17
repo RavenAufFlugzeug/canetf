@@ -59,7 +59,7 @@ export default function BadgeInfo({
         aria-haspopup="dialog"
         className={`group/info relative inline-flex shrink-0 items-center gap-1.5 rounded-lg normal-case tracking-normal transition duration-200 ${FOCUS_RING} active:scale-95 motion-safe:hover:-translate-y-px ${
           labelled
-            ? "border border-slate-300 bg-white px-2.5 py-1 text-[11px] leading-none font-semibold text-slate-700 hover:border-slate-900 hover:bg-slate-900 hover:text-white"
+            ? "border border-line-strong bg-surface px-2.5 py-1 text-[11px] leading-none font-semibold text-ink-body hover:border-ink hover:bg-inverse hover:text-on-inverse"
             : ""
         }`}
       >
@@ -69,14 +69,14 @@ export default function BadgeInfo({
                 it is noticed. */}
             <span
               aria-hidden
-              className="info-ping pointer-events-none absolute inset-0 rounded-lg border border-slate-900"
+              className="info-ping pointer-events-none absolute inset-0 rounded-lg border border-ink"
             />
             {/* One of the icons it explains (always the same one), drawn plainly in the
                 button's own colour, and still. */}
             <KindMark kind={BUTTON_ICON} className="size-3.5" />
           </>
         ) : (
-          <span className="grid size-5 shrink-0 place-items-center rounded-sm text-slate-500 ring-1 ring-slate-300 transition duration-200 group-hover/info:bg-slate-900 group-hover/info:text-white group-hover/info:ring-slate-900">
+          <span className="grid size-5 shrink-0 place-items-center rounded-sm text-ink-subtle ring-1 ring-line-strong transition duration-200 group-hover/info:bg-inverse group-hover/info:text-on-inverse group-hover/info:ring-ink">
             <InfoMark className="size-3" />
           </span>
         )}
@@ -111,7 +111,7 @@ function LegendPopup({
   return (
     <Popup label="Icons" leaving={leaving} onClose={close} initialFocus={button} className="my-8 max-w-3xl p-6">
       <div className="flex items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-inverse text-on-inverse">
           <InfoMark className="size-4" />
         </span>
         <h2 className={`min-w-0 flex-1 self-center ${SECTION_TITLE}`}>Icons</h2>

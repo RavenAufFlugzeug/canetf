@@ -36,5 +36,5 @@ function opening(text: string): string {
 }
 
 export default function CompanyDescription({ text }: { text: string }) {
-  return <p className="text-sm leading-relaxed text-slate-600">{opening(text)}</p>;
+  return <p className="text-sm leading-relaxed text-ink-muted">{opening(text)}</p>;
 }

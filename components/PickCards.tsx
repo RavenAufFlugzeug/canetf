@@ -61,8 +61,8 @@ export function FigureRows({ figures }: { figures: NonNullable<Figures> }) {
     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs tabular-nums">
       {rows.map(([label, value]) => (
         <div key={label}>
-          <dt className="text-slate-500">{label}</dt>
-          <dd className="font-semibold text-slate-900">{value}</dd>
+          <dt className="text-ink-subtle">{label}</dt>
+          <dd className="font-semibold text-ink">{value}</dd>
         </div>
       ))}
     </dl>
@@ -81,7 +81,7 @@ export default function PickCards({ cards }: { cards: PickCard[] }) {
         <li
           key={card.symbol}
           tabIndex={0}
-          className="group/card kind-hover rise-in relative rounded-xl border border-slate-200 bg-white p-3 pl-4 shadow-sm outline-none transition hover:z-20 hover:border-slate-300 hover:shadow-md focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-slate-300"
+          className="group/card kind-hover rise-in relative rounded-xl border border-line bg-surface p-3 pl-4 shadow-sm outline-none transition hover:z-20 hover:border-line-strong hover:shadow-md focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-line-strong"
           style={{ animationDelay: `${60 + Math.min(i, 12) * 30}ms` }}
         >
           <span
@@ -112,37 +112,37 @@ export default function PickCards({ cards }: { cards: PickCard[] }) {
                 symbol={card.symbol}
                 name={card.name}
                 editable={false}
-                className="text-sm font-semibold text-slate-900"
+                className="text-sm font-semibold text-ink"
               />
-              <p className="text-xs text-slate-500">{card.line}</p>
+              <p className="text-xs text-ink-subtle">{card.line}</p>
               {/* A fund: what it holds, in a few words (from its holdings, never naming it). */}
-              {card.note && <p className="text-xs font-medium text-slate-700">{card.note}</p>}
+              {card.note && <p className="text-xs font-medium text-ink-body">{card.note}</p>}
             </div>
           </div>
-          {card.about && <p className="mt-1.5 line-clamp-2 text-xs text-slate-600">{card.about}</p>}
+          {card.about && <p className="mt-1.5 line-clamp-2 text-xs text-ink-muted">{card.about}</p>}
 
           {/* Its general figures today, opening under it when pointed at. */}
           <div
             role="tooltip"
-            className="pointer-events-none absolute left-2 right-2 top-full z-30 mt-2 translate-y-1 rounded-lg border border-slate-200 bg-white p-3 opacity-0 shadow-lg shadow-slate-300/50 transition duration-200 ease-out group-focus-within/card:translate-y-0 group-focus-within/card:opacity-100 group-hover/card:translate-y-0 group-hover/card:opacity-100"
+            className="pointer-events-none absolute left-2 right-2 top-full z-30 mt-2 translate-y-1 rounded-lg border border-line bg-surface p-3 opacity-0 shadow-lg shadow-line-strong/50 transition duration-200 ease-out group-focus-within/card:translate-y-0 group-focus-within/card:opacity-100 group-hover/card:translate-y-0 group-hover/card:opacity-100"
           >
             <span
               aria-hidden
-              className="absolute -top-[5.5px] left-5 size-2.5 rotate-45 border-l border-t border-slate-200 bg-white"
+              className="absolute -top-[5.5px] left-5 size-2.5 rotate-45 border-l border-t border-line bg-surface"
             />
             <p className="mb-2 flex items-baseline justify-between gap-2 text-[11px]">
-              <span className="font-semibold uppercase tracking-wide text-slate-500">General info</span>
-              <span className="text-slate-400">
+              <span className="font-semibold uppercase tracking-wide text-ink-subtle">General info</span>
+              <span className="text-ink-faint">
                 Today{card.figures?.balanceDate ? ` · as of ${dayText(card.figures.balanceDate)}` : ""}
               </span>
             </p>
-            {card.sector && <p className="mb-1.5 text-xs text-slate-700">{card.sector}</p>}
+            {card.sector && <p className="mb-1.5 text-xs text-ink-body">{card.sector}</p>}
             {card.figures ? (
               <FigureRows figures={card.figures} />
             ) : (
-              <p className="text-xs text-slate-500">A fund: no company figures.</p>
+              <p className="text-xs text-ink-subtle">A fund: no company figures.</p>
             )}
-            <p className="mt-2 text-[11px] text-slate-400">
+            <p className="mt-2 text-[11px] text-ink-faint">
               Today&apos;s figures, not from the stretch of time you&apos;ll trade it in.
             </p>
           </div>

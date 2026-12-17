@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import DeckBack, { Suit } from "@/components/DeckBack";
 import KindMark from "@/components/KindMark";
-import { LABEL, FOCUS_RING, TAG, CARD_SLOT } from "@/lib/ui";
+import { CARD_FACE, CARD_SLOT, FOCUS_RING, LABEL, TAG } from "@/lib/ui";
 
 // One pick as a card: the pick's name (or alias), what its card calls it, short (its alias or
 // its kind: "Tech"), its number among its kind, its kind (for its mark), its sector's colour
@@ -40,7 +40,7 @@ function Corner({ card, flip }: { card: DeckCard; flip?: boolean }) {
     <span
       className={`absolute flex flex-col items-center leading-none ${flip ? "bottom-1.5 right-1.5 rotate-180" : "left-1.5 top-1.5"}`}
     >
-      <span className="text-base font-bold tabular-nums text-slate-900">
+      <span className="text-base font-bold tabular-nums text-ink">
         {card.shares.toLocaleString("en-CA")}
       </span>
       <Suit color={card.color} />
@@ -55,7 +55,7 @@ function CardFace({ card }: { card: DeckCard }) {
   const held = card.shares > 0;
   return (
     <span
-      className="absolute inset-0 rounded-xl border-[2.5px] bg-white shadow-md"
+      className={`${CARD_FACE} absolute inset-0 rounded-xl border-[2.5px] shadow-md`}
       style={{ borderColor: card.color }}
     >
       <Corner card={card} />
@@ -67,24 +67,24 @@ function CardFace({ card }: { card: DeckCard }) {
         >
           <KindMark kind={card.kind} className="size-5" color={card.mark} />
         </span>
-        <span className="block w-full truncate text-[11px] font-semibold leading-tight text-slate-700">
+        <span className="block w-full truncate text-[11px] font-semibold leading-tight text-ink-body">
           {/* Short, to fit: "Tech 2", or its alias (the full name is the card's label). */}
           {card.short}
           {card.number && ` ${card.number}`}
         </span>
-        <span className="block text-[11px] font-semibold leading-tight tabular-nums text-slate-900">
+        <span className="block text-[11px] font-semibold leading-tight tabular-nums text-ink">
           {money.format(card.value)}
         </span>
         {held ? (
           <span
-            className={`inline-block rounded-sm bg-slate-100 px-1.5 text-[10px] font-semibold leading-snug tabular-nums ${
-              card.gain > 0 ? "text-green-700" : card.gain < 0 ? "text-red-600" : "text-slate-500"
+            className={`inline-block rounded-sm bg-surface-muted px-1.5 text-[10px] font-semibold leading-snug tabular-nums ${
+              card.gain > 0 ? "text-positive" : card.gain < 0 ? "text-negative" : "text-ink-subtle"
             }`}
           >
             {signedMoney(card.gain)}
           </span>
         ) : (
-          <span className="text-[10px] leading-snug text-slate-500">a share</span>
+          <span className="text-[10px] leading-snug text-ink-subtle">a share</span>
         )}
       </span>
     </span>
@@ -98,7 +98,7 @@ function Card({ card, flip, chosen }: { card: DeckCard; flip: string; chosen: bo
   return (
     <span
       className={`${flip} relative block size-full rounded-xl transition-[box-shadow,translate] duration-500 ease-[cubic-bezier(0.3,1.25,0.5,1)] [transform-style:preserve-3d] ${
-        chosen ? "-translate-y-2 shadow-xl ring-2 ring-slate-900 ring-offset-2" : ""
+        chosen ? "-translate-y-2 shadow-xl ring-2 ring-ink ring-offset-2" : ""
       }`}
     >
       <span className="absolute inset-0 [backface-visibility:hidden]">
@@ -315,7 +315,7 @@ export default function HoldingsDeck({
               </button>
               {/* What clicking it does. */}
               <p
-                className="text-fade-in mt-2.5 text-center text-[11px] leading-snug text-slate-500"
+                className="text-fade-in mt-2.5 text-center text-[11px] leading-snug text-ink-subtle"
                 style={{ animationDelay: "350ms" }}
               >
                 {shown.symbol === selected ? "Click to put it back" : "Click to view it"}
@@ -386,7 +386,7 @@ export default function HoldingsDeck({
               {/* Under the deck, saying what clicking it does. */}
               {deck.length > 0 && (
                 <span className="absolute -inset-x-4 top-full mt-2.5 text-center text-[11px] leading-snug">
-                  <span className="block font-semibold text-slate-900 underline-offset-2 group-hover:underline">
+                  <span className="block font-semibold text-ink underline-offset-2 group-hover:underline">
                     Draw at random!
                   </span>
                 </span>

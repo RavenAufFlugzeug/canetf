@@ -15,7 +15,7 @@ export default async function StrategyPage() {
     <Page width="2xl">
       <div className={`rise-in ${CARD}`}>
         <h1 className={PAGE_TITLE}>Strategies</h1>
-        <p className="mt-2 max-w-2xl text-slate-600">
+        <p className="mt-2 max-w-2xl text-ink-muted">
           Each strategy is a deck, and each card is a rule.
         </p>
         {!user && (

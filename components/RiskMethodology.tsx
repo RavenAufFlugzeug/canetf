@@ -54,7 +54,7 @@ export default function RiskMethodology({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/60 px-4 py-2.5 text-left text-sm font-semibold text-slate-900 transition-colors duration-200 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
+        className="group flex w-full items-center justify-between gap-3 rounded-lg border border-line bg-surface-sunken/60 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors duration-200 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-heavy"
       >
         Methodology
         <svg
@@ -65,7 +65,7 @@ export default function RiskMethodology({
           strokeWidth="1.5"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="size-3.5 text-slate-500 transition duration-300 ease-out group-hover:text-slate-900 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
+          className="size-3.5 text-ink-subtle transition duration-300 ease-out group-hover:text-ink motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
         >
           <path d="M9 3h4v4M13 3 8 8M11 9.5V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2.5" />
         </svg>
@@ -164,13 +164,13 @@ function Methodology({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">
               Methodology
             </p>
-            <p className="text-lg font-semibold text-slate-900">
+            <p className="text-lg font-semibold text-ink">
               Risk rating · {symbol}
             </p>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-ink-subtle">
               CSA risk classification methodology (National Instrument 81-102,
               Appendix F)
             </p>
@@ -180,7 +180,7 @@ function Methodology({
             type="button"
             onClick={close}
             aria-label="Close"
-            className="group grid size-8 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
+            className="group grid size-8 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink-muted transition hover:border-line-strong hover:bg-surface-muted hover:text-ink active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-heavy"
           >
             <svg
               aria-hidden
@@ -206,28 +206,28 @@ function Methodology({
                     type="button"
                     onClick={() => goTo(i)}
                     aria-current={i === step ? "step" : undefined}
-                    className="group w-full text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
+                    className="group w-full text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-heavy"
                   >
                     <span
                       className="block h-1 origin-bottom rounded-full transition-[background-color,transform,box-shadow] duration-300 ease-out group-hover:scale-y-150"
                       style={{
                         background:
                           i === step
-                            ? "#0f172a"
+                            ? "var(--theme-ink)"
                             : i === preview
-                              ? "#475569"
+                              ? "var(--theme-ink-muted)"
                               : i < step
-                                ? "#94a3b8"
-                                : "#e2e8f0",
+                                ? "var(--theme-ink-faint)"
+                                : "var(--theme-line)",
                         transform: i === preview ? "scaleY(2)" : undefined,
-                        boxShadow: i === preview ? "0 0 0 3px #e2e8f0" : undefined,
+                        boxShadow: i === preview ? "0 0 0 3px var(--theme-line)" : undefined,
                       }}
                     />
                     <span
-                      className={`mt-1.5 block text-[11px] leading-tight font-medium transition-colors duration-300 ease-out group-hover:text-slate-900 ${
+                      className={`mt-1.5 block text-[11px] leading-tight font-medium transition-colors duration-300 ease-out group-hover:text-ink ${
                         i === step || i === preview
-                          ? "text-slate-900"
-                          : "text-slate-400"
+                          ? "text-ink"
+                          : "text-ink-faint"
                       }`}
                     >
                       {i + 1}
@@ -285,9 +285,9 @@ function Methodology({
                 Back
               </button>
               {/* Where we are; on narrow screens (where the step bar shows only numbers), its name. */}
-              <span className="text-center text-xs text-slate-500 tabular-nums">
+              <span className="text-center text-xs text-ink-subtle tabular-nums">
                 Step {step + 1} of {STEPS.length}
-                <span className="block font-semibold text-slate-900 sm:hidden">
+                <span className="block font-semibold text-ink sm:hidden">
                   {STEPS[step].title}
                 </span>
               </span>
@@ -301,8 +301,8 @@ function Methodology({
             </div>
           </>
         ) : (
-          <div className="mt-4 space-y-4 text-sm leading-relaxed text-slate-600">
-            <p className="rounded-lg bg-slate-50 px-3 py-2">
+          <div className="mt-4 space-y-4 text-sm leading-relaxed text-ink-muted">
+            <p className="rounded-lg bg-surface-sunken px-3 py-2">
               This fund has {risk.months}{" "}
               {risk.months === 1 ? "month" : "months"} of returns; a rating
               requires at least {MIN_MONTHS}. The calculation is shown once
@@ -341,9 +341,9 @@ const SWAP_OUT_MS = FADE_MS; // .fade-text-out in globals.css
 const BAND_EASE = "300ms cubic-bezier(0.22, 1, 0.36, 1)";
 
 const BUTTON =
-  "inline-flex min-w-20 items-center justify-center rounded-lg border px-4 py-1.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40";
-const NAV_BUTTON = `${BUTTON} border-slate-200 bg-white text-slate-900 hover:border-slate-300 hover:bg-slate-50`;
-const NEXT_BUTTON = `${BUTTON} border-slate-900 bg-slate-900 text-white hover:border-slate-700 hover:bg-slate-700`;
+  "inline-flex min-w-20 items-center justify-center rounded-lg border px-4 py-1.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-heavy active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40";
+const NAV_BUTTON = `${BUTTON} border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-sunken`;
+const NEXT_BUTTON = `${BUTTON} border-ink bg-inverse text-on-inverse hover:border-ink-body hover:bg-inverse-soft`;
 
 // The chart's frame (in SVG units) and its plot area.
 const W = 560;
@@ -403,10 +403,10 @@ function Walkthrough({
               <Line id={pickedClose}>
                 <V>P</V>
                 <Sub>{formatMonth(closes[pickedClose].month)}</Sub> ={" "}
-                <strong className="text-slate-900">
+                <strong className="text-ink">
                   {price(closes[pickedClose].close)}
                 </strong>{" "}
-                <span className="font-sans text-xs text-slate-500">
+                <span className="font-sans text-xs text-ink-subtle">
                   (close of {closes[pickedClose].date})
                 </span>
               </Line>
@@ -449,7 +449,7 @@ function Walkthrough({
             />
             × √{horizon} = {pct(risk.monthlyStdDev!, 3)} ×{" "}
             {Math.sqrt(horizon).toFixed(3)} ={" "}
-            <strong className="text-slate-900">
+            <strong className="text-ink">
               {pct(risk.monthlyStdDev! * Math.sqrt(horizon))}
             </strong>
           </Line>
@@ -493,7 +493,7 @@ function Walkthrough({
             {inside ? (
               <>
                 falls in this band →{" "}
-                <strong className="text-slate-900">
+                <strong className="text-ink">
                   {RISK_LEVELS[risk.level!].name}
                 </strong>
               </>
@@ -552,7 +552,7 @@ function ReturnFormula({
           pick={{ close: i }}
           goTo={goTo}
         />
-        − 1 = <strong className="text-slate-900">{signed(r.change)}</strong>
+        − 1 = <strong className="text-ink">{signed(r.change)}</strong>
       </Line>
       <Why id={i}>
         Each return uses two consecutive month-end prices (the two points
@@ -591,7 +591,7 @@ function DeviationFormula({
           what="the sum and number of the monthly returns"
           goTo={goTo}
         />
-        = <strong className="text-slate-900">{signed(mean)}</strong>
+        = <strong className="text-ink">{signed(mean)}</strong>
       </Line>
       <Line id={i}>
         <V>r</V>
@@ -603,14 +603,14 @@ function DeviationFormula({
           goTo={goTo}
         />
         − {mean < 0 ? `(${signed(mean)})` : pct(mean)} ={" "}
-        <strong className="text-slate-900">{signed(deviation)}</strong>;
+        <strong className="text-ink">{signed(deviation)}</strong>;
         squared: {(deviation ** 2).toFixed(5)}
       </Line>
       <Line>
         <V>s</V> = √( Σ(<V>r</V>
         <Sub>t</Sub> − <V>r̄</V>)² ÷ (<V>n</V> − 1) ) = √( {squares.toFixed(5)} ÷{" "}
         {n - 1} ) ={" "}
-        <strong className="text-slate-900">
+        <strong className="text-ink">
           {pct(risk.monthlyStdDev!, 3)}
         </strong>
       </Line>
@@ -735,7 +735,7 @@ function ReturnsChart({
   };
 
   const halo = {
-    stroke: "#ffffff",
+    stroke: "var(--theme-surface)",
     strokeWidth: 3,
     paintOrder: "stroke" as const,
     strokeLinejoin: "round" as const,
@@ -773,18 +773,18 @@ function ReturnsChart({
       onPointerMove={(e) => pick(e.clientX)}
       onPointerDown={(e) => pick(e.clientX)}
       onKeyDown={key}
-      className="mt-1 w-full cursor-crosshair touch-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+      className="mt-1 w-full cursor-crosshair touch-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
     >
       {/* Grid and axis labels: prices, then returns. */}
       <g style={fade(prices)}>
         {[hi, (hi + lo) / 2, lo].map((v) => (
           <g key={`p-${v}`}>
-            <line x1={L} x2={W - R} y1={py(v)} y2={py(v)} stroke="#e2e8f0" />
+            <line x1={L} x2={W - R} y1={py(v)} y2={py(v)} stroke="var(--theme-line)" />
             <text
               x={L - 6}
               y={py(v) + 3.5}
               textAnchor="end"
-              className="fill-slate-500 text-[10px] tabular-nums"
+              className="fill-ink-subtle text-[10px] tabular-nums"
             >
               {price(v)}
             </text>
@@ -799,13 +799,13 @@ function ReturnsChart({
               x2={W - R}
               y1={ry(r)}
               y2={ry(r)}
-              stroke={r === 0 ? "#94a3b8" : "#e2e8f0"}
+              stroke={r === 0 ? "var(--theme-ink-faint)" : "var(--theme-line)"}
             />
             <text
               x={L - 6}
               y={ry(r) + 3.5}
               textAnchor="end"
-              className="fill-slate-500 text-[10px] tabular-nums"
+              className="fill-ink-subtle text-[10px] tabular-nums"
             >
               {r === 0 ? "0%" : signed(r, 0)}
             </text>
@@ -821,13 +821,13 @@ function ReturnsChart({
             y={T}
             width={W - R - tx(lastClose.date)}
             height={IH}
-            fill="#f1f5f9"
+            fill="var(--theme-surface-muted)"
           />
           <text
             x={W - R - 2}
             y={T + IH - 5}
             textAnchor="end"
-            className="fill-slate-500 text-[10px]"
+            className="fill-ink-subtle text-[10px]"
             style={halo}
           >
             month in progress (excluded)
@@ -842,7 +842,7 @@ function ReturnsChart({
         width={pb.w + 4}
         height={IH}
         rx={3}
-        fill="#e2e8f0"
+        fill="var(--theme-line)"
         style={{ ...glide(pb.x - 2), opacity: prices ? 0 : 0.8 }}
       />
 
@@ -852,7 +852,7 @@ function ReturnsChart({
         width={IW}
         y={ry(average + sd)}
         height={ry(average - sd) - ry(average + sd)}
-        fill="#0f172a"
+        fill="var(--theme-ink)"
         fillOpacity={0.07}
         style={{
           transformBox: "fill-box",
@@ -868,7 +868,7 @@ function ReturnsChart({
           d={path(used)}
           pathLength={1}
           fill="none"
-          stroke="#94a3b8"
+          stroke="var(--theme-ink-faint)"
           strokeWidth={1.25}
           strokeLinejoin="round"
           strokeDasharray="1 1"
@@ -881,7 +881,7 @@ function ReturnsChart({
           <path
             d={path(later)}
             fill="none"
-            stroke="#cbd5e1"
+            stroke="var(--theme-line-strong)"
             strokeWidth={1.25}
             strokeDasharray="2 2"
           />
@@ -903,10 +903,10 @@ function ReturnsChart({
             rx={Math.min(1.5, b.w / 2)}
             fill={
               isPicked
-                ? "#0f172a"
+                ? "var(--theme-ink)"
                 : step >= 2 && outside
-                  ? "#475569"
-                  : "#94a3b8"
+                  ? "var(--theme-ink-muted)"
+                  : "var(--theme-ink-faint)"
             }
             fillOpacity={isPicked || step < 2 || outside ? 1 : 0.8}
             style={{
@@ -929,7 +929,7 @@ function ReturnsChart({
             cx={tx(c.date)}
             cy={py(c.close)}
             r={closes.length > 90 ? 1.7 : 2.2}
-            fill="#0f172a"
+            fill="var(--theme-ink)"
             style={{
               opacity: drawn || still ? 1 : 0,
               transition: ease(
@@ -944,12 +944,12 @@ function ReturnsChart({
             x2={0}
             y1={T + 16}
             y2={T + IH}
-            stroke="#94a3b8"
+            stroke="var(--theme-ink-faint)"
             strokeDasharray="2 3"
           />
         </g>
         <g style={glide(tx(pc.date), py(pc.close))}>
-          <circle r={5} fill="#0f172a" stroke="#ffffff" strokeWidth={2} />
+          <circle r={5} fill="var(--theme-ink)" stroke="var(--theme-surface)" strokeWidth={2} />
         </g>
       </g>
 
@@ -959,15 +959,15 @@ function ReturnsChart({
           <g key={k} style={glide(tx(c.date), py(c.close))}>
             <circle
               r={3.5}
-              fill="#ffffff"
-              stroke="#0f172a"
+              fill="var(--theme-surface)"
+              stroke="var(--theme-ink)"
               strokeWidth={1.75}
             />
             <text
               y={-8}
               dx={k ? 3 : -3}
               textAnchor={k ? "start" : "end"}
-              className="fill-slate-900 text-[10px] font-semibold"
+              className="fill-ink text-[10px] font-semibold"
               style={halo}
             >
               P
@@ -986,7 +986,7 @@ function ReturnsChart({
           x2={W - R}
           y1={ry(average)}
           y2={ry(average)}
-          stroke="#0f172a"
+          stroke="var(--theme-ink)"
           strokeWidth={1.5}
           strokeDasharray="4 3"
         />
@@ -994,7 +994,7 @@ function ReturnsChart({
           x={W - R - 4}
           y={ry(average + sd) - 4}
           textAnchor="end"
-          className="fill-slate-700 text-[10px] font-semibold"
+          className="fill-ink-body text-[10px] font-semibold"
           style={halo}
         >
           r̄ + s ({signed(average + sd)})
@@ -1003,7 +1003,7 @@ function ReturnsChart({
           x={W - R - 4}
           y={ry(average - sd) + 11}
           textAnchor="end"
-          className="fill-slate-700 text-[10px] font-semibold"
+          className="fill-ink-body text-[10px] font-semibold"
           style={halo}
         >
           r̄ − s ({signed(average - sd)})
@@ -1028,7 +1028,7 @@ function ReturnsChart({
           key={tip}
           textAnchor="middle"
           dominantBaseline="hanging"
-          className="swap-in fill-slate-900 text-[11px] font-semibold tabular-nums"
+          className="swap-in fill-ink text-[11px] font-semibold tabular-nums"
           style={halo}
         >
           {tip}
@@ -1036,14 +1036,14 @@ function ReturnsChart({
       </g>
 
       {/* The period, at the ends of the time axis. */}
-      <text x={L} y={H - 6} className="fill-slate-500 text-[10px]">
+      <text x={L} y={H - 6} className="fill-ink-subtle text-[10px]">
         {formatMonth(closes[0].month)}
       </text>
       <text
         x={tx(lastClose.date)}
         y={H - 6}
         textAnchor="end"
-        className="fill-slate-500 text-[10px]"
+        className="fill-ink-subtle text-[10px]"
       >
         {formatMonth(lastClose.month)}
       </text>
@@ -1088,7 +1088,7 @@ function HorizonChart({
       tabIndex={0}
       onKeyDown={key}
       onPointerLeave={() => onPick(12)}
-      className="mt-1 w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+      className="mt-1 w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
       role="img"
       aria-label={`Standard deviation scaled to ${horizon} months: ${pct(monthly * Math.sqrt(horizon))}. Use the arrow keys to change.`}
     >
@@ -1099,13 +1099,13 @@ function HorizonChart({
             x2={W - R}
             y1={T + IH - f * IH}
             y2={T + IH - f * IH}
-            stroke={f ? "#e2e8f0" : "#94a3b8"}
+            stroke={f ? "var(--theme-line)" : "var(--theme-ink-faint)"}
           />
           <text
             x={L - 6}
             y={T + IH - f * IH + 3.5}
             textAnchor="end"
-            className="fill-slate-500 text-[10px] tabular-nums"
+            className="fill-ink-subtle text-[10px] tabular-nums"
           >
             {pct(top * f, 0)}
           </text>
@@ -1118,7 +1118,7 @@ function HorizonChart({
         width={slot}
         height={IH}
         rx={6}
-        fill="#f1f5f9"
+        fill="var(--theme-surface-muted)"
         style={{
           transform: `translateX(${L + (horizon - 1) * slot}px)`,
           transition: ease(`transform ${FOLLOW}`),
@@ -1150,8 +1150,8 @@ function HorizonChart({
               y={T + IH - h}
               height={h}
               rx={4}
-              fill={picked ? "#0f172a" : k === 12 ? "#64748b" : "#cbd5e1"}
-              stroke={k === 12 ? "#0f172a" : "none"}
+              fill={picked ? "var(--theme-ink)" : k === 12 ? "var(--theme-ink-subtle)" : "var(--theme-line-strong)"}
+              stroke={k === 12 ? "var(--theme-ink)" : "none"}
               strokeWidth={k === 12 ? 1.5 : 0}
               style={{
                 transformBox: "fill-box",
@@ -1166,7 +1166,7 @@ function HorizonChart({
               x={x + w / 2}
               y={T + IH - h - 5}
               textAnchor="middle"
-              className="fill-slate-900 text-[10px] font-semibold tabular-nums"
+              className="fill-ink text-[10px] font-semibold tabular-nums"
               style={{
                 opacity: (grown || still) && (picked || k === 12) ? 1 : 0,
                 transition: ease("opacity 250ms ease-out"),
@@ -1178,7 +1178,7 @@ function HorizonChart({
               x={x + w / 2}
               y={H - 6}
               textAnchor="middle"
-              className={`text-[10px] tabular-nums ${picked ? "fill-slate-900 font-semibold" : "fill-slate-500"}`}
+              className={`text-[10px] tabular-nums ${picked ? "fill-ink font-semibold" : "fill-ink-subtle"}`}
             >
               {k === 12 ? "12 (1 yr)" : k === 1 ? "1 (= s)" : k}
             </text>
@@ -1227,11 +1227,11 @@ function BandsChart({
               : "left 1.4s cubic-bezier(0.3, 0.7, 0.2, 1)",
           }}
         >
-          <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[11px] font-semibold text-white tabular-nums">
+          <span className="rounded bg-inverse px-1.5 py-0.5 text-[11px] font-semibold text-on-inverse tabular-nums">
             σ = {annual.toFixed(2)}%{" "}
-            <span className="font-normal text-slate-300">· step 4</span>
+            <span className="font-normal text-ink-ghost">· step 4</span>
           </span>
-          <span className="h-4 w-px bg-slate-900" />
+          <span className="h-4 w-px bg-inverse" />
         </div>
         {/* Pointing at a band shows it; leaving the bands returns to the fund's own. */}
         <div className="flex h-8 gap-0.5" onPointerLeave={() => onPick(level)}>
@@ -1243,7 +1243,7 @@ function BandsChart({
               onClick={() => onPick(i)}
               onFocus={() => onPick(i)}
               aria-label={`${l.name}: ${edges[i]}% ${l.upTo === null ? "or more" : `to less than ${l.upTo}%`}`}
-              className="relative h-full rounded-[3px] outline-none first:rounded-l-md last:rounded-r-md focus-visible:outline-2 focus-visible:outline-offset-[6px] focus-visible:outline-slate-400"
+              className="relative h-full rounded-[3px] outline-none first:rounded-l-md last:rounded-r-md focus-visible:outline-2 focus-visible:outline-offset-[6px] focus-visible:outline-line-heavy"
               style={{ width: `${((edges[i + 1] - edges[i]) / top) * 100}%` }}
             >
               {/* The band: picked, it grows taller by its own height (not stretched), so its
@@ -1258,14 +1258,14 @@ function BandsChart({
                   opacity: i === picked || i === level ? 1 : 0.45,
                   // The fund's band: outlined just inside its own edge (a dark line, a fine white
                   // gap within), so the outline never reaches the bands beside it.
-                  boxShadow: i === level ? "inset 0 0 0 1.5px #0f172a, inset 0 0 0 3px #ffffff" : undefined,
+                  boxShadow: i === level ? "inset 0 0 0 1.5px var(--theme-ink), inset 0 0 0 3px var(--theme-surface)" : undefined,
                   transition: still ? "none" : `top ${BAND_EASE}, bottom ${BAND_EASE}, opacity 300ms ease-out`,
                 }}
               />
             </button>
           ))}
         </div>
-        <div className="relative mt-2 h-4 text-[10px] text-slate-500 tabular-nums">
+        <div className="relative mt-2 h-4 text-[10px] text-ink-subtle tabular-nums">
           {edges.slice(0, -1).map((e) => (
             <span
               key={e}
@@ -1276,12 +1276,12 @@ function BandsChart({
             </span>
           ))}
         </div>
-        <div className="relative mt-1 h-4 text-[11px] text-slate-600">
+        <div className="relative mt-1 h-4 text-[11px] text-ink-muted">
           {RISK_LEVELS.map((l, i) => (
             <span
               key={l.name}
               className={`absolute -translate-x-1/2 font-medium whitespace-nowrap transition-colors duration-300 ease-out max-sm:hidden ${
-                i === picked ? "text-slate-900" : "text-slate-400"
+                i === picked ? "text-ink" : "text-ink-faint"
               }`}
               style={{ left: x((edges[i] + edges[i + 1]) / 2) }}
             >
@@ -1324,18 +1324,18 @@ function Summary({ risk, goTo }: { risk: Risk; goTo: GoTo }) {
         {rows.map(([label, value, from, pick], i) => (
           <div
             key={label}
-            className="rise-in flex items-center justify-between gap-3 border-b border-slate-200 py-2"
+            className="rise-in flex items-center justify-between gap-3 border-b border-line py-2"
             style={{ animationDelay: `${200 + i * 40}ms` }}
           >
-            <dt className="text-slate-600">{label}</dt>
-            <dd className="flex items-center text-right font-semibold tabular-nums text-slate-900">
+            <dt className="text-ink-muted">{label}</dt>
+            <dd className="flex items-center text-right font-semibold tabular-nums text-ink">
               {value}
               <From step={from} what={label} pick={pick} goTo={goTo} />
             </dd>
           </div>
         ))}
       </dl>
-      <div className="text-sm leading-relaxed text-slate-600">
+      <div className="text-sm leading-relaxed text-ink-muted">
         <Limitations />
       </div>
     </div>
@@ -1363,7 +1363,7 @@ function Bands({ level }: { level: number | null }) {
   return (
     <table className="w-full max-w-md text-xs tabular-nums">
       <thead>
-        <tr className="text-left text-slate-500">
+        <tr className="text-left text-ink-subtle">
           <th className="py-1 font-medium">Level</th>
           <th className="py-1 text-right font-medium">
             Annualized standard deviation
@@ -1376,7 +1376,7 @@ function Bands({ level }: { level: number | null }) {
           return (
             <tr
               key={l.name}
-              className={`border-t border-slate-200 ${i === level ? "bg-slate-50 font-semibold text-slate-900" : ""}`}
+              className={`border-t border-line ${i === level ? "bg-surface-sunken font-semibold text-ink" : ""}`}
             >
               <td className="py-1 pl-1">
                 <span className="inline-flex items-center gap-2">
@@ -1403,7 +1403,7 @@ function Bands({ level }: { level: number | null }) {
 function Limitations() {
   return (
     <div>
-      <p className="font-semibold text-slate-900">Limitations</p>
+      <p className="font-semibold text-ink">Limitations</p>
       <ul className="mt-1 list-disc space-y-1 pl-5">
         <li>
           Funds with less than {RISK_YEARS} years of history are rated on
@@ -1485,7 +1485,7 @@ function From({
         onFocus={() => nav.preview(step)}
         onBlur={() => nav.preview(null)}
         aria-label={`${what}: from step ${step + 1}, ${STEPS[step].title}. Go back to it.`}
-        className="inline-flex items-center gap-0.5 rounded-full border border-slate-300 bg-white px-1.5 font-sans text-[10px] leading-4 font-medium whitespace-nowrap text-slate-600 transition duration-200 ease-out hover:border-slate-900 hover:bg-slate-900 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 active:scale-90 motion-reduce:transition-none"
+        className="inline-flex items-center gap-0.5 rounded-full border border-line-strong bg-surface px-1.5 font-sans text-[10px] leading-4 font-medium whitespace-nowrap text-ink-muted transition duration-200 ease-out hover:border-ink hover:bg-inverse hover:text-on-inverse focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-line-heavy active:scale-90 motion-reduce:transition-none"
       >
         <svg
           aria-hidden
@@ -1504,13 +1504,13 @@ function From({
       {/* The card: above the tag, its right edge on the tag's, so it stays inside the pop-up. */}
       <span
         aria-hidden
-        className="pointer-events-none absolute right-0 bottom-full z-20 mb-2 w-56 translate-y-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left font-sans text-[11px] leading-snug font-normal whitespace-normal text-slate-600 opacity-0 shadow-lg shadow-slate-300/50 transition duration-200 ease-out group-focus-within/from:translate-y-0 group-focus-within/from:opacity-100 group-hover/from:translate-y-0 group-hover/from:opacity-100 motion-reduce:transition-none"
+        className="pointer-events-none absolute right-0 bottom-full z-20 mb-2 w-56 translate-y-1 rounded-lg border border-line bg-surface px-3 py-2 text-left font-sans text-[11px] leading-snug font-normal whitespace-normal text-ink-muted opacity-0 shadow-lg shadow-line-strong/50 transition duration-200 ease-out group-focus-within/from:translate-y-0 group-focus-within/from:opacity-100 group-hover/from:translate-y-0 group-hover/from:opacity-100 motion-reduce:transition-none"
       >
-        <span className="block font-semibold text-slate-900">
+        <span className="block font-semibold text-ink">
           From step {step + 1}: {STEPS[step].title}
         </span>
         {what[0].toUpperCase() + what.slice(1)}.{" "}
-        <span className="text-slate-500">
+        <span className="text-ink-subtle">
           Click to go back{selects ? " with it selected" : ""}.
         </span>
       </span>
@@ -1522,7 +1522,7 @@ function From({
 function Formula({ children }: { children: React.ReactNode }) {
   const { flash } = useContext(Nav);
   return (
-    <div className="text-fade-in relative isolate mt-3 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 tabular-nums">
+    <div className="text-fade-in relative isolate mt-3 space-y-1.5 rounded-lg border border-line bg-surface-sunken px-4 py-3 text-sm text-ink-body tabular-nums">
       {/* Arrived at from a tag: a pulse round the panel (.risk-flash in globals.css). */}
       {flash > 0 && (
         <span key={flash} aria-hidden className="risk-flash pointer-events-none absolute -inset-px -z-10 rounded-lg" />
@@ -1539,8 +1539,8 @@ const Line = ({ id, children }: { id?: number; children: React.ReactNode }) => (
 );
 // Why the highlighted data is the data the step uses (cross-fading by `id`, as a Line does).
 const Why = ({ id, children }: { id?: number; children: React.ReactNode }) => (
-  <p className="!mt-3 border-t border-slate-200 pt-2.5 font-sans text-xs leading-relaxed text-slate-600">
-    <span className="font-semibold text-slate-900">Why this data: </span>
+  <p className="!mt-3 border-t border-line pt-2.5 font-sans text-xs leading-relaxed text-ink-muted">
+    <span className="font-semibold text-ink">Why this data: </span>
     {id === undefined ? children : <Swap id={id} inline>{children}</Swap>}
   </p>
 );

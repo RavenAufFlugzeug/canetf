@@ -32,7 +32,9 @@ export default async function SearchPage({
 }) {
   // The company on display is whichever ?symbol= the picker last chose.
   const { symbol } = await searchParams;
-  const company = typeof symbol === "string" && symbol ? await getCompany(symbol) : null;
+  // (Trimmed: a phone keyboard often adds a space after a word, e.g. in the home page's search.)
+  const wanted = typeof symbol === "string" ? symbol.trim() : "";
+  const company = wanted ? await getCompany(wanted) : null;
   const history = company ? await getPriceHistory(company.symbol) : null;
   const stats = company ? await getKeyStats(company.symbol) : null;
   const exchange = company ? await getExchange(company.symbol) : null;
@@ -60,7 +62,7 @@ export default async function SearchPage({
         />
         {company && history ? (
           // Keyed by symbol, so each newly chosen company plays its entrance.
-          <div key={`company-${company.symbol}`} className="company-view mt-6 border-t border-slate-200 pt-6">
+          <div key={`company-${company.symbol}`} className="company-view mt-6 border-t border-line pt-6">
             <div className="rise-in flex items-center gap-3">
               {/* Its badge: its sector's colour and its kind's mark. */}
               <KindBadge
@@ -83,7 +85,7 @@ export default async function SearchPage({
                     colour={naicsOf(company.sector, company.industry)?.code ?? null}
                   />
                 </p>
-                <p className="text-base text-slate-500">{company.symbol}</p>
+                <p className="text-base text-ink-subtle">{company.symbol}</p>
               </div>
             </div>
             <div className="rise-in" style={{ animationDelay: "80ms" }}>
@@ -121,14 +123,14 @@ export default async function SearchPage({
                     className={`group ${button("secondary")}`}
                   >
                     View full holdings of {company.symbol}
-                    <MapMark className="size-4 text-slate-500 transition-colors duration-300 ease-out group-hover:text-slate-900" />
+                    <MapMark className="size-4 text-ink-subtle transition-colors duration-300 ease-out group-hover:text-ink" />
                   </Link>
                 </div>
               </div>
             )}
           </div>
         ) : (
-          <p className="rise-in mt-4 text-slate-600">
+          <p className="rise-in mt-4 text-ink-muted">
             {typeof symbol === "string" && symbol
               ? `Nothing with the symbol ${symbol.toUpperCase()} in our database.`
               : "Search for a company, ETF, or exchange rate."}

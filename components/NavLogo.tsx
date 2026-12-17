@@ -2,17 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import LogoMark from "@/components/LogoMark";
+import { useSpring } from "@/lib/useSpring";
 
 // The lid's front flap's angle (degrees) for each state: closed, lifted a little as the
 // cat peeks, and fallen right open once she is out (see LogoMark).
-const LID = { closed: 0, peeking: 40, open: 200 };
-
-// How the lid swings to a new angle: a spring, a little lively, so it overshoots slightly
-// and settles (stiffness and damping per second, for a unit mass).
-const STIFFNESS = 180;
-const DAMPING = 17;
+export const LID = { closed: 0, peeking: 40, open: 200 };
 
 // The navbar's logo: the box, by the site's name, linking home. Pointed at (or tabbed to),
 // the box's lid lifts a little and its cat peeks out, ears first. Clicked, the lid falls
@@ -30,38 +26,8 @@ export default function NavLogo() {
   const pathname = usePathname();
   const target = clicks >= 1 ? LID.open : pointedAt ? LID.peeking : LID.closed;
 
-  // The lid's angle as it swings, and how fast, sprung towards the target each frame.
-  const [lid, setLid] = useState(LID.closed);
-  const angle = useRef(LID.closed);
-  const speed = useRef(0);
-
-  useEffect(() => {
-    // With reduced motion, the lid goes straight to where it is going.
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      angle.current = target;
-      speed.current = 0;
-      const frame = requestAnimationFrame(() => setLid(target));
-      return () => cancelAnimationFrame(frame);
-    }
-    let frame = 0;
-    let last = performance.now();
-    const step = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 1 / 30);
-      last = now;
-      const force = STIFFNESS * (target - angle.current) - DAMPING * speed.current;
-      speed.current += force * dt;
-      angle.current += speed.current * dt;
-      const settled = Math.abs(target - angle.current) < 0.2 && Math.abs(speed.current) < 0.5;
-      if (settled) {
-        angle.current = target;
-        speed.current = 0;
-      }
-      setLid(angle.current);
-      if (!settled) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [target]);
+  // The lid's angle as it swings, sprung towards the target.
+  const lid = useSpring(target);
 
   function onClick(event: React.MouseEvent) {
     // Opening the link elsewhere (a new tab or window) is left to the browser.
@@ -76,7 +42,7 @@ export default function NavLogo() {
     <>
       <Link
         href="/"
-        className="group flex items-center font-bold text-xl text-slate-950"
+        className="group flex items-center font-bold text-xl text-ink-strong"
         data-pointed={pointedAt ? "" : undefined}
         data-peek={clicks >= 1 ? "" : undefined}
         data-angry={clicks >= 2 ? "" : undefined}

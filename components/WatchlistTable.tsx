@@ -6,10 +6,9 @@ import type { Company } from "@/lib/db";
 import { moneyFormatter } from "@/lib/money";
 import BadgeInfo from "@/components/BadgeInfo";
 import KindBadge from "@/components/KindBadge";
-import { listingOf } from "@/lib/exchanges";
-import { countryFlag } from "@/lib/fx";
 import { REMOVE_BUTTON } from "@/lib/ui";
 import { FADE_MS } from "@/lib/motion";
+import { ChangePercent, ListingName } from "@/components/ListingCells";
 
 const ROW_LEAVE_MS = FADE_MS + 50; // .picker-collapse in globals.css, and a moment more
 
@@ -73,11 +72,13 @@ export default function WatchlistTable({
     // (e.g. while rows rise in, or from a 1px rounding overflow) would take 15px of width
     // and make the columns re-wrap.
     // Its card is the page's (app/watchlist/page.tsx), which has the badge legend under it.
-    <div className="overflow-x-auto overflow-y-hidden rounded-t-2xl">
+    // Relative, so the hidden "Remove" heading (sr-only, absolutely placed) is held inside it:
+    // otherwise it sits off past the table's right edge and widens the whole page on a phone.
+    <div className="relative overflow-x-auto overflow-y-hidden rounded-t-2xl">
       {/* Fixed column widths, so adding or removing a row never resizes the columns and
           re-wraps the names; the name column takes the rest. Narrower than min-w, the
           table scrolls sideways instead of squeezing the names. */}
-      <table className="w-full min-w-[53rem] table-fixed text-left text-sm text-slate-700">
+      <table className="w-full min-w-[53rem] table-fixed text-left text-sm text-ink-body">
         <colgroup>
           <col className="w-[6.5rem]" />
           <col />
@@ -88,7 +89,7 @@ export default function WatchlistTable({
           <col className="w-[4rem]" />
           <col className="w-[7.75rem]" />
         </colgroup>
-        <thead className="border-b border-slate-200 text-slate-500">
+        <thead className="border-b border-line text-ink-subtle">
           <tr>
             <th className="p-4">Symbol</th>
             <th className="p-4">Name</th>
@@ -114,14 +115,14 @@ export default function WatchlistTable({
             return (
               <tr
                 key={c.symbol}
-                className={`border-b border-slate-200 last:border-0 ${
+                className={`border-b border-line last:border-0 ${
                   justAdded.includes(c.symbol) ? "row-added" : "row-rise"
                 }`}
               >
                 <Cell folded={folded} className="font-semibold">
                   <Link
                     href={`/search?symbol=${encodeURIComponent(c.symbol)}`}
-                    className="underline-offset-4 hover:text-slate-950 hover:underline"
+                    className="underline-offset-4 hover:text-ink-strong hover:underline"
                   >
                     {c.symbol}
                   </Link>
@@ -129,23 +130,7 @@ export default function WatchlistTable({
                 <Cell folded={folded}>
                   {/* Its name, after the flag of where it is from: where a company is based, or
                       where a fund is listed. */}
-                  <span className="flex items-center gap-2">
-                    {(() => {
-                      const fund = Boolean(c.fundFamily || c.category) && c.category !== "Currency";
-                      const country = c.hqCountry ?? (fund ? (listingOf(c.exchange)?.country ?? null) : null);
-                      const src = countryFlag(country, true);
-                      return src ? (
-                        // eslint-disable-next-line @next/next/no-img-element -- a tiny static SVG
-                        <img
-                          src={src}
-                          alt={country ?? ""}
-                          title={`${fund ? "Listed in" : "Based in"} ${country}`}
-                          className="h-3.5 w-auto shrink-0 rounded-xs ring-1 ring-black/10"
-                        />
-                      ) : null;
-                    })()}
-                    <span className="min-w-0">{c.name ?? "—"}</span>
-                  </span>
+                  <ListingName listing={c} />
                 </Cell>
                 <Cell folded={folded}>
                   {/* Its badge (sector colour, kind mark), then its sector. */}
@@ -165,13 +150,8 @@ export default function WatchlistTable({
                 <Cell folded={folded} className="text-right">
                   {money(c.price, c.currency)}
                 </Cell>
-                <Cell
-                  folded={folded}
-                  className={`text-right ${(c.changePct ?? 0) < 0 ? "text-red-600" : "text-green-700"}`}
-                >
-                  {c.changePct === null
-                    ? "—"
-                    : `${c.changePct > 0 ? "+" : ""}${c.changePct.toFixed(2)}%`}
+                <Cell folded={folded} className="text-right">
+                  <ChangePercent value={c.changePct} />
                 </Cell>
                 <Cell folded={folded} className="text-right">
                   {compact(c.marketCap)}

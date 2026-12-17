@@ -11,7 +11,7 @@ const BAND = "#111214";
 export default function ClassicCardBack({ color }: { color: string }) {
   const id = `card-back-${useId().replace(/:/g, "")}`;
   return (
-    <span className="absolute inset-0 rounded-xl bg-white p-[5px] shadow-md ring-1 ring-black/15">
+    <span className="keep-light absolute inset-0 rounded-xl bg-surface p-[5px] shadow-md ring-1 ring-black/15">
       <span
         // (Its colour eases to a new one, as the Strategies page's decks are recoloured.)
         className="relative block size-full rounded-lg border-[4px] transition-[background-color] duration-500 ease-[ease]"
@@ -22,7 +22,7 @@ export default function ClassicCardBack({ color }: { color: string }) {
           <LogoMark
             id={id}
             lid={200}
-            className="logo-mark-out size-[60px] text-white"
+            className="logo-mark-out size-[60px] text-on-inverse"
             style={{ ["--mark-paper" as string]: BAND, ["--mark-seam" as string]: "white" }}
           />
         </span>

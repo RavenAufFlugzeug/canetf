@@ -22,7 +22,7 @@ export default function ChangePasswordForm() {
 
         return (
           <div key={field.name}>
-            <label htmlFor={field.name} className="block text-sm font-medium text-slate-700">
+            <label htmlFor={field.name} className="block text-sm font-medium text-ink-body">
               {field.label}
             </label>
             <input
@@ -38,7 +38,7 @@ export default function ChangePasswordForm() {
             {(error || hint) && (
               <p
                 id={`${field.name}-note`}
-                className={`mt-1 text-sm ${error ? "text-red-600" : "text-slate-500"}`}
+                className={`mt-1 text-sm ${error ? "text-negative" : "text-ink-subtle"}`}
               >
                 {error ?? hint}
               </p>
@@ -48,7 +48,7 @@ export default function ChangePasswordForm() {
       })}
 
       {state?.success && (
-        <p role="status" className="text-sm text-green-700">
+        <p role="status" className="text-sm text-positive">
           Password updated. Any other devices signed in to your account have been logged out.
         </p>
       )}

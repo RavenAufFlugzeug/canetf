@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Tween from "@/components/Tween";
+import { DOWN, UP } from "@/lib/chartColors";
 
 const W = 600;
 const H = 204;
@@ -54,7 +55,7 @@ export default function ResultChart({
   const start = values[a];
   const end = values[b];
   const up = end >= start;
-  const color = up ? "#15803d" : "#dc2626";
+  const color = up ? UP : DOWN;
   const area = `${line(a, b)}L${x(b).toFixed(1)} ${H - BOTTOM}L${x(a).toFixed(1)} ${H - BOTTOM}Z`;
   const shown = pointing && spot !== null ? spot : b;
   const change = values[shown] - start;
@@ -89,20 +90,20 @@ export default function ResultChart({
               y={TOP - 6}
               width={x(b) - x(a)}
               height={H - BOTTOM - TOP + 6}
-              fill="#0f172a"
+              fill="var(--theme-ink)"
               opacity={0.05}
               rx={4}
             />
             {bandLabel && (
-              <text x={x(a) + 6} y={TOP + 4} fontSize={10.5} fontWeight={600} fill="#475569">
+              <text x={x(a) + 6} y={TOP + 4} fontSize={10.5} fontWeight={600} fill="var(--theme-ink-muted)">
                 {bandLabel}
               </text>
             )}
           </>
         )}
         {/* The level it started at, and where it ended. */}
-        <line x1={LEFT} x2={W - RIGHT} y1={y(start)} y2={y(start)} stroke="#cbd5e1" strokeDasharray="3 4" />
-        <text x={W - RIGHT + 6} y={y(start)} dy="0.35em" fontSize={10.5} fill="#64748b">
+        <line x1={LEFT} x2={W - RIGHT} y1={y(start)} y2={y(start)} stroke="var(--theme-line-strong)" strokeDasharray="3 4" />
+        <text x={W - RIGHT + 6} y={y(start)} dy="0.35em" fontSize={10.5} fill="var(--theme-ink-subtle)">
           {format(start)}
         </text>
         {Math.abs(y(end) - y(start)) > 12 && (
@@ -112,10 +113,10 @@ export default function ResultChart({
         )}
         {/* Before and after the stretch, in grey; the stretch in its colour, over a soft fill. */}
         {a > 0 && (
-          <path d={line(0, a)} fill="none" stroke="#94a3b8" strokeWidth={1.5} strokeLinejoin="round" />
+          <path d={line(0, a)} fill="none" stroke="var(--theme-ink-faint)" strokeWidth={1.5} strokeLinejoin="round" />
         )}
         {b < values.length - 1 && (
-          <path d={line(b, values.length - 1)} fill="none" stroke="#94a3b8" strokeWidth={1.5} />
+          <path d={line(b, values.length - 1)} fill="none" stroke="var(--theme-ink-faint)" strokeWidth={1.5} />
         )}
         <path d={area} fill={color} opacity={0.08} className="result-area" />
         <path
@@ -135,14 +136,14 @@ export default function ResultChart({
             cx={x(i)}
             cy={y(values[i])}
             r={3.5}
-            fill="#fff"
-            stroke={i === a ? "#475569" : color}
+            fill="var(--theme-surface)"
+            stroke={i === a ? "var(--theme-ink-muted)" : color}
             strokeWidth={2}
           />
         ))}
         {/* The trades, in their lane under the chart: a buy ▲ dark, a sale ▼ green, each with a
             faint stem up to the line (side by side when a day had both). */}
-        <line x1={LEFT} x2={W - RIGHT} y1={H - BOTTOM} y2={H - BOTTOM} stroke="#e2e8f0" />
+        <line x1={LEFT} x2={W - RIGHT} y1={H - BOTTOM} y2={H - BOTTOM} stroke="var(--theme-line)" />
         {marks.map((m, k) => {
           const both = marks.some((o) => o.i === m.i && o.side !== m.side);
           const mx = x(m.i) + (both ? (m.side === "Bought" ? -5 : 5) : 0);
@@ -158,13 +159,13 @@ export default function ResultChart({
                 x2={mx}
                 y1={y(values[m.i]) + 4}
                 y2={LANE - 6}
-                stroke={buy ? "#0f172a" : "#16a34a"}
+                stroke={buy ? "var(--theme-ink)" : "#16a34a"}
                 strokeOpacity={0.18}
                 strokeDasharray="2 3"
               />
               <path
                 d={buy ? `M${mx} ${LANE - 4}l-4.5 7h9Z` : `M${mx} ${LANE + 3}l-4.5 -7h9Z`}
-                fill={buy ? "#0f172a" : "#16a34a"}
+                fill={buy ? "var(--theme-ink)" : "#16a34a"}
               />
             </g>
           );
@@ -178,27 +179,27 @@ export default function ResultChart({
             transition: GLIDE,
           }}
         >
-          <line x1={0} x2={0} y1={TOP - 6} y2={H - BOTTOM} stroke="#0f172a" strokeOpacity={0.25} />
+          <line x1={0} x2={0} y1={TOP - 6} y2={H - BOTTOM} stroke="var(--theme-ink)" strokeOpacity={0.25} />
           <circle
             cx={0}
             cy={0}
             r={4.5}
-            fill="#0f172a"
-            stroke="#fff"
+            fill="var(--theme-ink)"
+            stroke="var(--theme-surface)"
             strokeWidth={2}
             style={{ transform: `translateY(${y(values[spot ?? b])}px)`, transition: GLIDE }}
           />
         </g>
-        <text x={LEFT} y={H - 4} fontSize={10.5} fill="#64748b">
+        <text x={LEFT} y={H - 4} fontSize={10.5} fill="var(--theme-ink-subtle)">
           {dayLabel(0)}
         </text>
-        <text x={W - RIGHT} y={H - 4} fontSize={10.5} fill="#64748b" textAnchor="end">
+        <text x={W - RIGHT} y={H - 4} fontSize={10.5} fill="var(--theme-ink-subtle)" textAnchor="end">
           {dayLabel(values.length - 1)}
         </text>
       </svg>
-      <p className="mt-1 flex flex-wrap justify-between gap-x-4 text-xs tabular-nums text-slate-600">
+      <p className="mt-1 flex flex-wrap justify-between gap-x-4 text-xs tabular-nums text-ink-muted">
         <span>
-          <span key={shown} className="text-fade-in font-semibold text-slate-900">
+          <span key={shown} className="text-fade-in font-semibold text-ink">
             {dayLabel(shown)}
           </span>
           {" · "}
@@ -206,7 +207,7 @@ export default function ResultChart({
         </span>
         <span
           className={`transition-colors duration-300 ${
-            change > 0 ? "text-green-700" : change < 0 ? "text-red-600" : "text-slate-500"
+            change > 0 ? "text-positive" : change < 0 ? "text-negative" : "text-ink-subtle"
           }`}
         >
           <Tween value={change} format={(c) => `${c > 0 ? "+" : c < 0 ? "−" : ""}${format(Math.abs(c))}`} />

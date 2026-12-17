@@ -48,7 +48,7 @@ export default function RiskScale({ level, stdDev }: { level: number | null; std
       {/* The card above the level pointed at, kept inside the scale at either end. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute bottom-full z-20 mb-3 w-72 max-w-[85vw] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs leading-snug text-slate-600 shadow-lg shadow-slate-300/50 motion-reduce:!transition-none"
+        className="pointer-events-none absolute bottom-full z-20 mb-3 w-72 max-w-[85vw] rounded-lg border border-line bg-surface px-3 py-2 text-xs leading-snug text-ink-muted shadow-lg shadow-line-strong/50 motion-reduce:!transition-none"
         style={{
           left: `${((shown + 0.5) / RISK_LEVELS.length) * 100}%`,
           transform: `translate(${shown === 0 ? "-12%" : shown === end ? "-88%" : "-50%"}, ${hover === null ? 4 : 0}px)`,
@@ -58,14 +58,14 @@ export default function RiskScale({ level, stdDev }: { level: number | null; std
       >
         <Swap id={shown}>
           <span className="block">
-            <span className="flex items-center gap-2 font-semibold text-slate-900">
+            <span className="flex items-center gap-2 font-semibold text-ink">
               <span className="size-2 rounded-full" style={{ background: STEP_FILL[shown] }} />
               {RISK_LEVELS[shown].name}
             </span>
             <span className="mt-0.5 block whitespace-nowrap">
               Annualized volatility {upper === null ? `of ${lower}% or more` : `from ${lower}% to less than ${upper}%`}.
             </span>
-            {compare && <span className="mt-0.5 block text-slate-500">{compare}</span>}
+            {compare && <span className="mt-0.5 block text-ink-subtle">{compare}</span>}
           </span>
         </Swap>
       </div>
@@ -83,7 +83,7 @@ export default function RiskScale({ level, stdDev }: { level: number | null; std
               aria-label={`${l.name}: annualized volatility ${
                 l.upTo === null ? `of ${i === 0 ? 0 : RISK_LEVELS[i - 1].upTo}% or more` : `under ${l.upTo}%`
               }${i === level ? ", this fund's level" : ""}`}
-              className="relative h-full flex-1 cursor-default rounded-[2px] outline-none first:rounded-l-full last:rounded-r-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-slate-400"
+              className="relative h-full flex-1 cursor-default rounded-[2px] outline-none first:rounded-l-full last:rounded-r-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-line-heavy"
             >
               {/* The level: grows by its own height when pointed at, so its ends stay round. */}
               <span
@@ -109,7 +109,7 @@ export default function RiskScale({ level, stdDev }: { level: number | null; std
             key={l.name}
             className={`flex-1 text-center transition-colors duration-300 ease-out first:text-left last:text-right ${
               i === level ? "font-semibold" : ""
-            } ${i === level || hover === i ? "text-slate-900" : "text-slate-500"} ${
+            } ${i === level || hover === i ? "text-ink" : "text-ink-subtle"} ${
               i > 0 && i < end ? "max-sm:invisible" : ""
             }`}
           >

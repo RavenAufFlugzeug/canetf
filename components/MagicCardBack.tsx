@@ -1,7 +1,8 @@
 import { useId, useState, type MouseEvent } from "react";
 import LogoMark from "@/components/LogoMark";
+import { MOON_SHAPE, MOON_SPOTS, MOON_STARS, SUN_RAYS } from "@/lib/skyShapes";
 import { LEFT as PEN_LEFT } from "@/components/WatchMark";
-import { paletteColor, type PaletteName } from "@/components/EtfBreakdown";
+import { paletteColor, type PaletteName } from "@/lib/palette";
 
 // The "Hexerei" deck back: a white border, then a near-black band round a night sky, always a deep
 // red whatever the deck's colour (dark at the top, a little lighter low down), scattered with
@@ -29,16 +30,12 @@ const BAND = "#111214";
 const CAT = "oklch(0.2 0.012 285)";
 const CAT_EYES = "#facc15";
 const MOON = "oklch(0.93 0.1 95)";
-// The moon's shape, a crescent (in its own drawing, 20 square).
-const MOON_SHAPE = "M10 3.5a5 5 0 0 0 6.5 6.5 6.5 6.5 0 1 1-6.5-6.5Z";
 // Where the moon on the right cover sits (in the middle of the cover), slanted as the open cover
 // is, and turned to face left (mirrored); its crescent's middle is about 9.5, 10.5 in its own
 // drawing.
 // On the left cover, its picture: a sun, as the right's moon is drawn (a filled disc and eight
 // triangular rays round it, a little apart from it, their corners softened; in its own drawing,
 // 20 square), a bright warm gold, slanted as that cover is.
-const SUN_RAYS =
-  "M11.70 3.50L10.00 0.40L8.30 3.50ZM15.80 6.61L16.79 3.21L13.39 4.20ZM16.50 11.70L19.60 10.00L16.50 8.30ZM13.39 15.80L16.79 16.79L15.80 13.39ZM8.30 16.50L10.00 19.60L11.70 16.50ZM4.20 13.39L3.21 16.79L6.61 15.80ZM3.50 8.30L0.40 10.00L3.50 11.70ZM6.61 4.20L3.21 3.21L4.20 6.61Z";
 const SUN = "oklch(0.92 0.14 95)";
 // The sky's sun (by day): lighter and brighter still.
 const SKY_SUN = "oklch(0.96 0.12 100)";
@@ -54,14 +51,8 @@ const COVER_SUN = "translate(-15 23.6) skewY(15) scale(0.66) translate(-10 -10)"
 // The cover moon's spots: a darker, slightly brown white.
 const COVER_MOON_SPOT = "oklch(0.84 0.03 70)";
 const COVER_MOON = "translate(15.6 23.4) skewY(-15) scale(-0.85 0.85) translate(-9.5 -10.5)";
-// The moon's spots, a little darker than it: [x, y, radius] in its drawing (20 square).
+// The moon's spots (MOON_SPOTS), a little darker than it.
 const MOON_SPOT = "oklch(0.84 0.1 88)";
-const MOON_SPOTS: [number, number, number][] = [
-  [6.4, 11.6, 1.3],
-  [9.6, 15.2, 0.95],
-  [5.4, 7.9, 0.7],
-  [12.6, 14, 0.6],
-];
 // The pages: cream, so they stand out from the white outlines.
 const PAGE = "oklch(0.95 0.035 85)";
 // The book's covers, outlined in white, in dark shades of the deck's colour: how much of it, with
@@ -513,7 +504,7 @@ export default function MagicCardBack({ color }: { color: string }) {
   const bookCover = (share: number) =>
     `color-mix(in oklch, ${cover(nightTime ? share : share + 18)} 50%, ${nightTime ? BOOK_BROWN_NIGHT : BOOK_BROWN})`;
   return (
-    <span className="absolute inset-0 rounded-xl bg-white p-[5px] shadow-md ring-1 ring-black/15">
+    <span className="keep-light absolute inset-0 rounded-xl bg-surface p-[5px] shadow-md ring-1 ring-black/15">
       <span className="relative block size-full">
         <span aria-hidden className="absolute inset-[3px] overflow-hidden rounded-[6px]">
           <svg viewBox="0 0 100 130" preserveAspectRatio="xMidYMid slice" className="block size-full">
@@ -865,11 +856,11 @@ export default function MagicCardBack({ color }: { color: string }) {
                   ))}
                 </g>
               </g>
-              <path className="magic-moon-star" fill="none" d="M15.5 2v2.4M14.3 3.2h2.4" strokeWidth="1.4" />
+              <path className="magic-moon-star" fill="none" d={MOON_STARS[0]} strokeWidth="1.4" />
               <path
                 className="magic-moon-star"
                 fill="none"
-                d="M18.2 6.4v1.6M17.4 7.2H19"
+                d={MOON_STARS[1]}
                 strokeWidth="1.3"
                 style={{ animationDelay: "400ms" }}
               />
