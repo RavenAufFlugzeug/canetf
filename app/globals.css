@@ -2305,11 +2305,21 @@ nav[data-scrolled]:not([data-narrow]) .group:focus-visible .nav-label-text {
   transition: transform 500ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
-.logo-mark:hover .logo-mark-cat,
-.group:hover .logo-mark .logo-mark-cat,
 .group:focus-visible .logo-mark .logo-mark-cat,
 .group[data-pointed] .logo-mark .logo-mark-cat {
   transform: translateY(22px); /* ears and the top of her head, eyes still below */
+}
+
+/* Only where there is a real pointer: on a touch screen, a finger that scrolls the page counts
+   as :hover for whatever it touched. Not at all where her lid is sprung by script (data-lid: the
+   navbar's logo, the home page's box), which sets data-pointed for a real mouse or pen only:
+   on an iPad with a trackpad (hover: hover) a scrolling finger would still raise her through a
+   lid that stays shut. (:where keeps these selectors' weight as it was.) */
+@media (hover: hover) {
+  .logo-mark:where(:not([data-lid] *)):hover .logo-mark-cat,
+  .group:where(:not([data-lid])):hover .logo-mark .logo-mark-cat {
+    transform: translateY(22px);
+  }
 }
 
 .group[data-peek] .logo-mark .logo-mark-cat {
@@ -3596,7 +3606,7 @@ nav[data-scrolled]:not([data-narrow]) .group:focus-visible .nav-label-text {
 }
 
 /* Page transitions (app/template.tsx): the old page fades and softens away, then the new
-   one fades in out of the same softness, rising a little, as the Sandbox's days do
+   one fades in, rising a little, as the Sandbox's days do
    when they pass. The navbar stays put throughout. */
 ::view-transition-old(.page-exit) {
   animation: var(--fade) ease-in-out both page-out;
@@ -3614,10 +3624,11 @@ nav[data-scrolled]:not([data-narrow]) .group:focus-visible .nav-label-text {
   }
 }
 
+/* (No blur coming in: Safari on an iPad draws a blurred snapshot a few pixels off, so the page
+   jumped up and to the left as the real one replaced it at the end.) */
 @keyframes page-in {
   from {
     opacity: 0;
-    filter: blur(3px);
     transform: translateY(10px);
   }
 }
@@ -4356,7 +4367,8 @@ nav[data-scrolled]:not([data-narrow]) .group:focus-visible .nav-label-text {
    turns about its foot, --i being -1, 0 or 1 from left to right. Pointed at, they spread and rise
    a little as the cat peeks; clicked, as the lid falls open, they fan right out. Their designs'
    own motion is paused (they are still pictures), the cat on the Classic one never reacts to the
-   box being pointed at or clicked, and clicks go through them to the box. */
+   box being pointed at or clicked, and clicks go through them to the box. Pointed at is
+   data-pointed alone, not :hover, which a finger scrolling the page over the box sets. */
 .home-hero-card {
   pointer-events: none;
   transform-origin: 50% 100%;
@@ -4364,7 +4376,7 @@ nav[data-scrolled]:not([data-narrow]) .group:focus-visible .nav-label-text {
   transition: transform 600ms cubic-bezier(0.3, 1.45, 0.5, 1);
 }
 
-.group:is(:hover, :focus-visible, [data-pointed]) .home-hero-card {
+.group:is(:focus-visible, [data-pointed]) .home-hero-card {
   transform: translate(calc(var(--i) * 52px), -16px) rotate(calc(var(--i) * 17deg));
 }
 

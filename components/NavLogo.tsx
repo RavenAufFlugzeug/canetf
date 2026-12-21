@@ -43,14 +43,17 @@ export default function NavLogo() {
       <Link
         href="/"
         className="group flex items-center font-bold text-xl text-ink-strong"
+        data-lid
         data-pointed={pointedAt ? "" : undefined}
         data-peek={clicks >= 1 ? "" : undefined}
         data-angry={clicks >= 2 ? "" : undefined}
         onClick={onClick}
-        onMouseEnter={() => setPointedAt(true)}
+        // A real mouse or pen only: a finger scrolling over it doesn't count (a tap still works,
+        // by the click).
+        onPointerEnter={(e) => e.pointerType !== "touch" && setPointedAt(true)}
         // (Moving over it too: during and after a page change the browser may not tell it the
         // pointer came in. The cat peeks by the same (data-pointed), so she and the lid go together.)
-        onMouseMove={() => setPointedAt(true)}
+        onPointerMove={(e) => e.pointerType !== "touch" && setPointedAt(true)}
         onMouseLeave={() => {
           setPointedAt(false);
           setClicks(0);

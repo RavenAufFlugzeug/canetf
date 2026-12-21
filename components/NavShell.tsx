@@ -1,5 +1,6 @@
 "use client";
 
+import { NAV_MIN_GAP, navTooNarrow } from "@/lib/navFit";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 // The navbar's outer element, which knows whether the page has been scrolled. At the top
@@ -11,9 +12,6 @@ function subscribe(onChange: () => void) {
 }
 
 const isScrolled = () => window.scrollY > 8;
-
-// The least room kept between the logo and the links (the links' own gap, gap-6).
-const MIN_GAP = 24;
 
 export default function NavShell({
   className,
@@ -30,21 +28,13 @@ export default function NavShell({
   // Too narrow for every label at once (a phone): `data-narrow` keeps them folded to their
   // icons, even at the top of the page and when pointed at. Measured as it would be with
   // every label open, whether or not they are, so folding them doesn't change the answer.
+  // (The page as sent is marked already, by a script just after the bar: components/Navbar.tsx.)
   const ref = useRef<HTMLElement>(null);
   const [narrow, setNarrow] = useState(false);
   useLayoutEffect(() => {
     const nav = ref.current;
     if (!nav) return;
-    const measure = () => {
-      const labels = [...nav.querySelectorAll<HTMLElement>(".nav-label-text")];
-      // Each label's whole width, and how much of it shows now.
-      const full = labels.reduce((w, el) => w + el.scrollWidth, 0);
-      const shown = labels.reduce((w, el) => w + (el.parentElement?.clientWidth ?? 0), 0);
-      const used = [...nav.children].reduce((w, el) => w + el.getBoundingClientRect().width, 0);
-      const css = getComputedStyle(nav);
-      const room = nav.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
-      setNarrow(used - shown + full + MIN_GAP > room);
-    };
+    const measure = () => setNarrow(navTooNarrow(nav, NAV_MIN_GAP));
     measure();
     // Again whenever it or its contents change size (the window, a new name after logging
     // in), and once the page's fonts have loaded.
@@ -62,6 +52,9 @@ export default function NavShell({
       style={style}
       data-scrolled={scrolled ? "" : undefined}
       data-narrow={narrow ? "" : undefined}
+      // The script after the bar may have set data-narrow before React took over; this keeps
+      // React from flagging that (it covers only the bar's own attributes).
+      suppressHydrationWarning
     >
       {children}
     </nav>

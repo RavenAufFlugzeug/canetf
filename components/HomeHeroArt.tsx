@@ -31,11 +31,14 @@ export default function HomeHeroArt() {
       type="button"
       aria-label="Open the box"
       className="group relative mx-auto grid h-[24rem] w-full max-w-md cursor-pointer place-items-end justify-center pb-4 outline-none sm:h-[27rem]"
+      data-lid
       data-pointed={pointedAt ? "" : undefined}
       data-peek={clicks >= 1 ? "" : undefined}
       data-angry={clicks >= 2 ? "" : undefined}
       onClick={() => setClicks((n) => Math.min(n + 1, 2))}
-      onMouseEnter={() => setPointedAt(true)}
+      // A real mouse or pen only: a finger scrolling the page over the box doesn't count (a tap
+      // still opens it, by the click).
+      onPointerEnter={(e) => e.pointerType !== "touch" && setPointedAt(true)}
       onMouseLeave={() => {
         setPointedAt(false);
         setClicks(0);

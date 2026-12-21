@@ -10,6 +10,7 @@ import SearchMark from "@/components/SearchMark";
 import StrategyMark from "@/components/StrategyMark";
 import ThemeToggle from "@/components/ThemeToggle";
 import WatchMark from "@/components/WatchMark";
+import { NAV_FIT_SCRIPT } from "@/lib/navFit";
 import { getCurrentUser, shortName } from "@/lib/session";
 
 // Every link's icon gets the same box, so they line up at one size. Each mark's viewBox
@@ -39,62 +40,70 @@ export default async function Navbar() {
   const user = await getCurrentUser();
 
   return (
-    // It stays at the top of the screen as the page scrolls, over a soft frosted backdrop.
-    // Named, so page transitions leave it in place while the content changes.
-    <NavShell
-      className="sticky top-0 z-40 flex justify-between border-b border-transparent bg-surface/80 p-6 text-ink-strong backdrop-blur transition-colors duration-300 data-[scrolled]:border-line"
-      style={{ viewTransitionName: "site-header" }}
-    >
-      <NavLogo />
+    <>
+      {/* It stays at the top of the screen as the page scrolls, over a soft frosted backdrop.
+        Named, so page transitions leave it in place while the content changes. */}
+      <NavShell
+        className="sticky top-0 z-40 flex justify-between border-b border-transparent bg-surface/80 p-6 text-ink-strong backdrop-blur transition-colors duration-300 data-[scrolled]:border-line"
+        style={{ viewTransitionName: "site-header" }}
+      >
+        <NavLogo />
 
-      <div className="flex items-center gap-6">
-        <Link href="/search" className={ITEM}>
-          <SearchMark className={ICON} />
-          <NavLabel>Search</NavLabel>
-        </Link>
-
-        <Link href="/sandbox" className={ITEM}>
-          <SandboxMark className={`${ICON} motion-safe:group-hover:scale-110`} />
-          <NavLabel>Sandbox</NavLabel>
-        </Link>
-
-        <Link href="/strategy" className={ITEM}>
-          {/* The knight, a little bigger than the pawn, with the king behind it, wider and taller. */}
-          <StrategyMark className="h-[22px] w-[31px] motion-safe:group-hover:scale-110" />
-          <NavLabel>Strategies</NavLabel>
-        </Link>
-
-        <Link href="/watchlist" className={ITEM}>
-          <WatchMark id="watch-mark-nav" className={ICON} />
-          <NavLabel>Watch List</NavLabel>
-        </Link>
-
-        {user ? (
-          <>
-            <Link href="/account" className={ITEM}>
-              <AccountMark className={`${ICON} motion-safe:group-hover:scale-110`} />
-              <NavLabel>{shortName(user)}</NavLabel>
-            </Link>
-
-            {/* It leaves the page: asked about first during a Sandbox test (LeaveGuard). */}
-            <form action={logout} className="flex" data-leaves-page>
-              <button type="submit" className={ITEM}>
-                <DoorMark className={ICON} />
-                <NavLabel>Log out</NavLabel>
-              </button>
-            </form>
-          </>
-        ) : (
-          <Link href="/login" className={ITEM}>
-            {/* The key reaches a little past its box, so it gets room either side. */}
-            <KeyMark className={`${ICON} mx-[3px]`} />
-            <NavLabel>Log in</NavLabel>
+        <div className="flex items-center gap-6">
+          <Link href="/search" className={ITEM}>
+            <SearchMark className={ICON} />
+            <NavLabel>Search</NavLabel>
           </Link>
-        )}
 
-        {/* Light or dark (its own icon only, no label). */}
-        <ThemeToggle className={ITEM} />
-      </div>
-    </NavShell>
+          <Link href="/sandbox" className={ITEM}>
+            <SandboxMark
+              className={`${ICON} motion-safe:group-hover:scale-110`}
+            />
+            <NavLabel>Sandbox</NavLabel>
+          </Link>
+
+          <Link href="/strategy" className={ITEM}>
+            {/* The knight, a little bigger than the pawn, with the king behind it, wider and taller. */}
+            <StrategyMark className="h-[22px] w-[31px] motion-safe:group-hover:scale-110" />
+            <NavLabel>Strategies</NavLabel>
+          </Link>
+
+          <Link href="/watchlist" className={ITEM}>
+            <WatchMark id="watch-mark-nav" className={ICON} />
+            <NavLabel>Watch List</NavLabel>
+          </Link>
+
+          {user ? (
+            <>
+              <Link href="/account" className={ITEM}>
+                <AccountMark
+                  className={`${ICON} motion-safe:group-hover:scale-110`}
+                />
+                <NavLabel>{shortName(user)}</NavLabel>
+              </Link>
+
+              {/* It leaves the page: asked about first during a Sandbox test (LeaveGuard). */}
+              <form action={logout} className="flex" data-leaves-page>
+                <button type="submit" className={ITEM}>
+                  <DoorMark className={ICON} />
+                  <NavLabel>Log out</NavLabel>
+                </button>
+              </form>
+            </>
+          ) : (
+            <Link href="/login" className={ITEM}>
+              {/* The key reaches a little past its box, so it gets room either side. */}
+              <KeyMark className={`${ICON} mx-[3px]`} />
+              <NavLabel>Log in</NavLabel>
+            </Link>
+          )}
+
+          {/* Light or dark (its own icon only, no label). */}
+          <ThemeToggle className={ITEM} />
+        </div>
+      </NavShell>
+      {/* Folds the labels, if they don't fit, before the bar is first painted (lib/navFit.ts). */}
+      <script dangerouslySetInnerHTML={{ __html: NAV_FIT_SCRIPT }} />
+    </>
   );
 }
